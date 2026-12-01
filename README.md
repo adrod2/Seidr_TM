@@ -16,7 +16,7 @@ By taking natural language descriptions, system diagrams, and repository URLs, S
 - **System Description Summary**: The Assessment Scope & Knowledge Base card summarises the textual system description used for the analysis, with key security highlights.
 - **Switchable C4 Threat Maps**: Use **Editable C4 / Archify C4** in C4 Architecture to switch between the existing editable Level 1/2/3 graph and the real [Archify](https://github.com/tt-a1i/archify) architecture renderer. Both use the same draft architecture, level, severity filter and threat explorer; switching retains unsaved edits. Archify's numbered flags inspect all findings on a component or data flow; threat cards and dashed arrows open the exact finding. Flow-only threats point to the actual flow, not a guessed endpoint. Unmapped findings remain visible in the explorer. Archify is a read-only preview; edit/save using the existing controls. The pinned, licensed renderer runs through the local Node service without Copilot inference or remote diagram hosting. The viewer is isolated from browser storage and network access. Rendering errors are explicit, with retry and the editable view still available. Restart `pnpm copilot:server` after upgrading to add the renderer endpoint. Static PDF diagrams are unchanged.
 - **Intelligent Threat Catalog**: Identifies vulnerabilities, assigns CVSS scores, and explains exploitation paths based on the provided architecture.
-- **Hybrid TM**: Select Hybrid TM in New Model to combine STRIDE security, LINDDUN privacy and PASTA business-risk analysis. The threat agent loads `src/lib/backend/hybrid-method.md` directly into its prompt, adapting the protocol's example stack to your actual system. Findings include business impact and mapped controls in their descriptions, and attack paths plus DREAD risk scoring in their reasoning. Existing CVSS scores and report workflows remain unchanged.
+- **Threat Modeling Methods**: Choose STRIDE, PASTA or Hybrid TM. See [Threat modeling methods](#threat-modeling-methods) for a brief guide.
 - **Evidence & Risk Review**: Review canonical scenarios, exact source quotes/lines, confidence, confirmed ownership, controls and complete treatment actions. Each action records dependencies, an acceptance test, expected evidence and remaining risk. Closure requires passing retained verification for the assessed environment; acceptance is a separate, owned, expiring decision, never mitigation. Original observations and exact-scenario merge reasons remain in the register. Unverified scenarios receive an explicit verification request.
 - **Separate Business and Technical Risk**: New assessments start **Review required**, with unrated business risk. An owner-approved, versioned 5-by-5 likelihood/impact rubric uses Low 1-5, Medium 6-11, High 12-19 and Critical 20-25. Unknown is never low; inherent, current and conditional target ratings remain separate. CVSS and DREAD never feed this matrix. Historical scores and old mitigation notes remain explicitly unverified.
 - **Proposed Compliance Mappings**: AI-suggested relationships to required controls (for example NIST SP 800-53) need human review. Organizational business risks and obligations are supplied to analysis independently of policies. Empty mappings do not establish compliance; no control totals or completed integrations are invented.
@@ -90,77 +90,143 @@ Seidr is designed with a **local-first** approach for sensitive architecture dat
   - Default: GitHub Copilot via the official Copilot SDK and local Node.js service
   - Optional providers: OpenAI, Google Gemini, Anthropic Claude, or local Ollama
 
-## ⚙️ Environment Variables
-
-Copy `.env.example` to `.env` in the root of the project. The following variables are used:
-
-```env
-# Local Copilot service port (server-side only; default 3001)
-SEIDR_COPILOT_PORT=3001
-
-```
-
-*Copilot uses your existing CLI login. Never put GitHub credentials in a `VITE_` environment variable: Vite embeds those variables in browser assets. Optional legacy provider keys are configured in **Administration > AI Models** and stored in your browser database.*
-The former `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` cache settings are no longer used.
-
 ## 🚀 Getting Started
 
-### 1. Installation
+Seidr has two parts that run side by side on your computer:
 
-Use Node.js 22.18+ and pnpm. Install dependencies using the checked-in lockfile:
+- **Frontend** (the web app you use in the browser), served by Vite on `http://127.0.0.1:8080`.
+- **Local Copilot service** (a small Node.js bridge, i.e. a helper server), on `http://127.0.0.1:3001`. It talks to GitHub Copilot, GitHub repositories, the URL spider and the Archify diagram renderer on your behalf.
+
+### 1. Prerequisites
+
+| Requirement | Why it is needed | Check |
+|-------------|------------------|-------|
+| **Node.js 22.18+** (LTS, Node 24 recommended) | Runs the frontend tooling and the local service | `node --version` |
+| **pnpm 10+** (package manager) | Installs dependencies from the lockfile | `pnpm --version` |
+| **Git** | Clones the repository | `git --version` |
+| **GitHub account with a Copilot plan** (Free, Pro, Pro+, Business or Enterprise) | Powers every AI agent | [github.com/settings/copilot](https://github.com/settings/copilot) |
+| **GitHub Copilot CLI** | Signs you in to Copilot on this machine | `copilot --version` |
+| **GitHub CLI** (`gh`, optional) | Only needed to analyse GitHub repositories | `gh --version` |
+
+If pnpm is missing, enable it through Corepack (Node's built-in package-manager launcher):
 ```bash
+corepack enable
+corepack prepare pnpm@latest --activate
+```
+
+> **Business / Enterprise users:** your organization admin must allow **Copilot CLI** (and the models you want) in the organization's Copilot policies, otherwise sign-in succeeds but requests are refused.
+
+### 2. Install Seidr
+
+```bash
+git clone https://github.com/adrod2/Seidr_TM.git
+cd Seidr_TM
 pnpm install --frozen-lockfile
 ```
 
-### 2. Authenticate and Start Both Services
+`--frozen-lockfile` installs the exact tested dependency versions, including the official `@github/copilot-sdk`.
 
-Install the [GitHub Copilot CLI](https://docs.github.com/en/copilot/how-tos/copilot-cli/install-copilot-cli) if needed, then sign in with an account that has Copilot access:
-```bash
-copilot login
-```
+### 3. Configure GitHub Copilot
 
-The SDK includes its own matching runtime; the standalone CLI is used here to establish your login. Model availability, organization policies, and Copilot usage limits apply.
+1. **Install the Copilot CLI** (see the [official guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli)):
+   ```bash
+   npm install -g @github/copilot      # any OS
+   # or: winget install GitHub.Copilot  (Windows)
+   # or: brew install --cask copilot-cli  (macOS/Linux)
+   ```
+2. **Sign in** with the account that has Copilot access:
+   ```bash
+   copilot login
+   ```
+   Follow the device-code prompt (a one-time code you paste into github.com). Alternatively run `copilot` and type `/login`.
+3. **Confirm the login works** by starting `copilot` once and asking a short question, then exit with `/exit`.
 
-For repository access, install [GitHub CLI](https://cli.github.com/) and sign in separately:
+How it works: the local service uses the Copilot SDK (software development kit), which reuses the login stored in `~/.copilot` (`%USERPROFILE%\.copilot` on Windows). No token is copied into Seidr or the browser. To use a different login folder, set `COPILOT_HOME` before starting the service. Model availability, organization policies and Copilot usage limits (premium requests) apply.
+
+### 4. Configure GitHub repository access (optional)
+
+Only needed if you want Seidr to analyse GitHub repositories (code plus metadata and documentation). The Copilot login alone does **not** grant repository access.
+
 ```bash
 gh auth login --hostname github.com --web
+gh auth status            # confirm the active account
 ```
-The Copilot login alone does not grant GitHub repository access. Use an account/token authorized for the target repositories: classic tokens need `repo` for private repositories; fine-grained tokens need the selected repositories plus **Metadata: Read** and **Contents: Read**. Organization policies and SSO (single sign-on) approval may restrict access. Seidr does not request write operations or change your CLI sign-in. Switch CLI accounts with `gh auth switch --hostname github.com`, then use **Check Connection** again.
 
-In one terminal, start the local Copilot service:
+- Use an account or token authorized for the target repositories. Classic tokens need the `repo` scope for private repositories; fine-grained tokens need the selected repositories plus **Metadata: Read** and **Contents: Read**.
+- Organizations using SSO (single sign-on) may require you to authorize the token for that organization.
+- Seidr only reads; it never writes to repositories or changes your CLI sign-in. Switch accounts with `gh auth switch --hostname github.com`.
+
+### 5. Environment variables
+
+Copy the example file (it only holds server-side settings):
 ```bash
+cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
+```
+
+| Variable | Default | Purpose |
+|----------|---------|---------|
+| `SEIDR_COPILOT_PORT` | `3001` | Port of the local Copilot service (the frontend proxy follows it) |
+| `COPILOT_HOME` | `~/.copilot` | Folder holding the Copilot CLI login |
+
+**Never put GitHub credentials in a `VITE_` variable**: Vite embeds those into browser files. Optional legacy provider keys (OpenAI, Gemini, Claude, Ollama) are set in **Administration > AI Models** and stored in your browser database. The former `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` settings are no longer used.
+
+### 6. Start the app
+
+Open two terminals in the project folder:
+
+```bash
+# Terminal 1: local Copilot service
 pnpm copilot:server
-```
 
-In another terminal, start the frontend:
-```bash
+# Terminal 2: web app
 pnpm dev
 ```
 
-Open `http://127.0.0.1:8080`. Vite proxies `/api/copilot`, `/api/crawl` and `/api/github` to `127.0.0.1:3001` (or `SEIDR_COPILOT_PORT`). Both services bind to loopback only; do not expose this single-user bridge as a public or multi-user API. GitHub routes accept only application-header-protected, same-origin read requests; arbitrary remote URLs, write operations and upstream redirects are refused.
+Then open **http://127.0.0.1:8080**. Vite proxies (forwards) `/api/copilot`, `/api/crawl`, `/api/github` and `/api/archify` to the local service. Both services listen on loopback only (your own machine); do not expose this single-user bridge as a public or multi-user API.
 
-### 3. Initial Configuration
-1. Open the application in your browser.
-2. Navigate to **Administration** (Settings icon in the sidebar).
-3. Go to the **AI Models** tab.
-4. **GitHub Copilot** is selected for new installations. Click **Test Connection** to verify authentication and load available model IDs, then **Save Configuration**. Leave the model blank to use Copilot's text default and automatically select a vision-capable model for diagrams, or choose an explicit model ID (must support vision for image uploads). Copilot's connection test checks authentication and model access without generating a response. Legacy providers remain selectable; their connection test sends a small real prompt.
-5. (Optional) In the **System Context** tab, upload any organizational security policies (PDF, DOCX, CSV) to enhance the AI's contextual awareness.
-6. In **Integrations**, use **Check Connection** under GitHub. Under **New Model > Repositories**, browse your accessible repositories or paste URLs. Access failures, organization restrictions and API limits are reported explicitly.
+### 7. First-time configuration in the app
 
-Existing configured providers are preserved during upgrade. Unconfigured OpenAI defaults migrate to Copilot; existing users can switch explicitly in **AI Models**. Agent caches are namespaced by provider and Copilot model so switching does not reuse another provider's results.
+1. Go to **Administration** (Settings icon in the sidebar) > **AI Models**.
+2. **GitHub Copilot** is selected by default. Click **Test Connection**: it checks your login and loads the models you can use (it does not spend a request).
+3. Pick a model or leave it blank to use Copilot's default (a vision-capable model is chosen automatically for diagram images). Click **Save Configuration**.
+4. (Optional) In **Integrations**, click **Check Connection** under GitHub to confirm repository access.
+5. (Optional) In **System Context**, upload organizational security policies (PDF, DOCX, CSV) to give the agents more context.
 
-### 4. Create Your First Threat Model
-1. Click **New Model** in the sidebar.
-2. Give your system a name.
-3. Provide a textual description, optionally a reference URL (click **Scan Now** to preview what the spider found), upload architecture diagrams (PNG/JPG), and attach context files.
-4. Select a framework (e.g., STRIDE) and click **Run Analysis**.
+Existing provider settings are preserved on upgrade. Agent caches are separated per provider and model, so switching never reuses another model's results.
 
-### Production Preview and Deployment
+### 8. Create your first threat model
+
+1. Click **New Model** in the sidebar and name your system.
+2. Add a description and any of: reference URL (**Scan Now** previews what the spider found), architecture diagrams (PNG/JPG), context files and GitHub repositories (several allowed).
+3. Choose a methodology (e.g. STRIDE or Hybrid TM) and click **Run Analysis**.
+4. Review findings, the C4 diagram (**Editable C4** or **Archify C4** with clickable threat flags) and download the report. Use **Redo Threat Model** to rerun with the same inputs.
+
+### Threat modeling methods
+
+Choose the method that best fits the question you want the assessment to answer:
+
+- **STRIDE** — identifies system and design threats across six categories: Spoofing, Tampering, Repudiation, Information Disclosure, Denial of Service and Elevation of Privilege.
+- **PASTA** — a risk-focused method that relates technical threats and attack paths to business objectives and impact.
+- **Hybrid TM** — Seidr's integrated method, combining STRIDE security threats, LINDDUN privacy threats and PASTA business-risk analysis. It considers business context, data flows, trust boundaries and attack paths; privacy categories are included when relevant to the evidence.
+
+The selected method is shown with the assessment and informs the findings' framework categories.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---------|-----|
+| "Not signed in" / 401 on **Test Connection** | Run `copilot login` again, then restart `pnpm copilot:server` |
+| Connection test passes but analysis is refused | Check your Copilot plan, organization Copilot CLI/model policies and usage limits |
+| No models listed or chosen model fails on diagrams | Pick a vision-capable model or leave the model blank |
+| Frontend shows "service unavailable" | Make sure `pnpm copilot:server` is running and the port matches `SEIDR_COPILOT_PORT` |
+| GitHub repositories not found / 403 | Run `gh auth status`; check account, token scopes and SSO authorization |
+| Port 8080 or 3001 already in use | Stop the other process or change `SEIDR_COPILOT_PORT` |
+
+### Production preview and deployment
 
 `pnpm build` followed by `pnpm preview` serves the built frontend on `http://127.0.0.1:4173` with the same proxy; keep `pnpm copilot:server` running in another terminal.
 
 A static-only deployment (including the existing Vercel configuration) cannot run the Copilot integration. A hosted deployment needs a separately secured backend with per-user authentication and Copilot credentials; do not deploy this local bridge publicly or embed a shared GitHub token in the frontend.
-
 ### Tests
 
 ```bash
