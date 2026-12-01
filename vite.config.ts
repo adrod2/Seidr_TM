@@ -14,6 +14,7 @@ export default defineConfig(({ mode }) => {
     "/api/copilot": bridgeTarget,
     "/api/crawl": bridgeTarget,
     "/api/github": bridgeTarget,
+    "/api/archify": bridgeTarget,
   };
   return {
     server: {

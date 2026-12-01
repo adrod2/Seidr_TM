@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { CopilotClient, ToolSet } from '@github/copilot-sdk';
 import { crawlSite, CrawlError } from './crawler.mjs';
 import { createGitHubService, GitHubError } from './github.mjs';
+import { renderArchify, ArchifyError } from './archify.mjs';
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 180_000;
@@ -69,11 +70,13 @@ export function createCopilotServer({
   timeout = REQUEST_TIMEOUT_MS,
   crawl = crawlSite,
   github = createGitHubService(),
+  renderDiagram = renderArchify,
 } = {}) {
   let starting;
   let activeRequests = 0;
   let activeCrawls = 0;
   let activeGitHubRequests = 0;
+  let activeDiagrams = 0;
   const ready = async () => {
     if (!starting) {
       starting = client.start().catch((error) => {
@@ -95,6 +98,20 @@ export function createCopilotServer({
       if (!['localhost', '127.0.0.1'].includes(host) ||
           (request.headers.origin && !allowedOrigins.includes(request.headers.origin))) {
         throw new HttpError(403, 'This service only accepts requests from the local Seidr application.');
+      }
+      if (request.url === '/api/archify/render') {
+        if (request.headers['x-seidr-client'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
+          throw new HttpError(403, 'Diagram rendering requires a request from the local Seidr application.');
+        }
+        if (request.method !== 'POST') throw new HttpError(405, 'Diagram rendering requires POST.');
+        if (activeDiagrams >= 2) throw new HttpError(429, 'Diagram rendering is busy. Retry shortly.');
+        activeDiagrams++;
+        try {
+          send(200, { html: await renderDiagram(await readBody(request)) });
+        } finally {
+          activeDiagrams--;
+        }
+        return;
       }
       if (request.url?.startsWith('/api/github/')) {
         if (request.headers['x-seidr-client'] !== '1' || request.headers['sec-fetch-site'] === 'cross-site') {
@@ -202,8 +219,8 @@ export function createCopilotServer({
       }
     } catch (error) {
       if (!response.headersSent) {
-        send(error instanceof HttpError || error instanceof GitHubError ? error.status : 502, {
-          error: error instanceof HttpError || error instanceof GitHubError ? error.message
+        send(error instanceof HttpError || error instanceof GitHubError || error instanceof ArchifyError ? error.status : 502, {
+          error: error instanceof HttpError || error instanceof GitHubError || error instanceof ArchifyError ? error.message
             : `Copilot service failed: ${error instanceof Error ? error.message : 'Unknown error'}. ${loginMessage}`,
         });
       } else {
