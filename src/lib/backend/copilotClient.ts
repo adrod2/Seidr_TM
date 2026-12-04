@@ -4,6 +4,13 @@ export interface CopilotModel {
   vision: boolean;
 }
 
+export interface CopilotStatus {
+  account: { login: string | null; source: string | null };
+  models: CopilotModel[];
+}
+
+const START_HINT = 'Start Seidr with "pnpm start" (or run "pnpm copilot:server" alongside "pnpm dev").';
+
 async function requestCopilot(path: string, body?: object) {
   let response: Response;
   try {
@@ -14,22 +21,24 @@ async function requestCopilot(path: string, body?: object) {
       signal: AbortSignal.timeout(210_000),
     });
   } catch (error) {
-    throw new Error(`Cannot reach the local Copilot service. Run "pnpm copilot:server". ${
+    throw new Error(`Cannot reach the local Copilot service. ${START_HINT} ${
       error instanceof Error ? error.message : 'Connection failed.'
     }`);
   }
   const data = await response.json().catch(() => {
-    throw new Error('Copilot service is unavailable. Run "pnpm copilot:server" and use the Seidr Vite server.');
+    throw new Error(`Copilot service is unavailable. ${START_HINT}`);
   });
   if (!response.ok) throw new Error(data.error || `Copilot service returned HTTP ${response.status}.`);
   return data;
 }
 
-export const getCopilotModels = async (): Promise<CopilotModel[]> => {
+export const getCopilotStatus = async (): Promise<CopilotStatus> => {
   const data = await requestCopilot('status');
   if (!Array.isArray(data.models)) throw new Error('Invalid Copilot service model list.');
-  return data.models;
+  return { account: { login: data.account?.login ?? null, source: data.account?.source ?? null }, models: data.models };
 };
+
+export const getCopilotModels = async (): Promise<CopilotModel[]> => (await getCopilotStatus()).models;
 
 export const generateWithCopilot = async (
   systemPrompt: string,

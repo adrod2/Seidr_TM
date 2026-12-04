@@ -9,7 +9,9 @@ import { renderArchify, ArchifyError } from './archify.mjs';
 
 const MAX_BODY_BYTES = 15 * 1024 * 1024;
 const REQUEST_TIMEOUT_MS = 180_000;
-const loginMessage = 'Sign in with the Copilot CLI (copilot login), using an account with Copilot access.';
+const loginMessage = 'Not signed in to GitHub Copilot. Run "gh auth login --web" (or "copilot login") with an account ' +
+  'that has Copilot access, then use Test Connection again.';
+const authSources = { 'gh-cli': 'GitHub CLI', user: 'Copilot CLI login', env: 'environment token', token: 'token' };
 
 class HttpError extends Error {
   constructor(status, message) {
@@ -73,19 +75,32 @@ export function createCopilotServer({
   renderDiagram = renderArchify,
 } = {}) {
   let starting;
+  let stopping = Promise.resolve();
   let activeRequests = 0;
   let activeCrawls = 0;
   let activeGitHubRequests = 0;
   let activeDiagrams = 0;
   const ready = async () => {
+    await stopping;
     if (!starting) {
       starting = client.start().catch((error) => {
         starting = undefined;
         throw error;
       });
     }
-    await starting;
-    if (!(await client.getAuthStatus()).isAuthenticated) throw new HttpError(401, loginMessage);
+    const current = starting;
+    await current;
+    const auth = await client.getAuthStatus();
+    if (!auth.isAuthenticated) {
+      // The runtime reads credentials when it starts; restart it so a later sign-in is picked up.
+      if (starting === current) {
+        starting = undefined;
+        stopping = client.stop().catch(() => {});
+        await stopping;
+      }
+      throw new HttpError(401, loginMessage);
+    }
+    return auth;
   };
 
   const server = createServer(async (request, response) => {
@@ -138,11 +153,12 @@ export function createCopilotServer({
         return;
       }
       if (request.method === 'GET' && request.url === '/api/copilot/status') {
-        await ready();
+        const auth = await ready();
         const models = await client.listModels();
-        send(200, { models: models.map(({ id, name, capabilities }) => ({
-          id, name, vision: capabilities.supports.vision,
-        })) });
+        send(200, {
+          account: { login: auth.login ?? null, source: authSources[auth.authType] ?? auth.authType ?? null },
+          models: models.map(({ id, name, capabilities }) => ({ id, name, vision: capabilities.supports.vision })),
+        });
         return;
       }
       if (request.method === 'POST' && request.url === '/api/crawl') {
@@ -221,7 +237,8 @@ export function createCopilotServer({
       if (!response.headersSent) {
         send(error instanceof HttpError || error instanceof GitHubError || error instanceof ArchifyError ? error.status : 502, {
           error: error instanceof HttpError || error instanceof GitHubError || error instanceof ArchifyError ? error.message
-            : `Copilot service failed: ${error instanceof Error ? error.message : 'Unknown error'}. ${loginMessage}`,
+            : `Copilot service failed: ${error instanceof Error ? error.message : 'Unknown error'}. ` +
+              'If this persists, check your GitHub Copilot sign-in ("gh auth login --web") and network connection.',
         });
       } else {
         console.error('Copilot session cleanup failed:', error);
@@ -243,7 +260,18 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     console.error('Copilot service could not start:', error.message);
     process.exitCode = 1;
   });
-  server.listen(port, '127.0.0.1', () => console.log(`Seidr Copilot service listening on http://127.0.0.1:${port}`));
+  server.listen(port, '127.0.0.1', async () => {
+    console.log(`Seidr Copilot service listening on http://127.0.0.1:${port}`);
+    try {
+      const response = await fetch(`http://127.0.0.1:${port}/api/copilot/status`);
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error);
+      const via = data.account?.source ? ` via ${data.account.source}` : '';
+      console.log(`✓ GitHub Copilot: signed in as ${data.account?.login ?? 'unknown'}${via} (${data.models.length} models).`);
+    } catch (error) {
+      console.warn(`✗ GitHub Copilot: ${error instanceof Error ? error.message : 'connection check failed.'}`);
+    }
+  });
   for (const signal of ['SIGINT', 'SIGTERM']) {
     process.once(signal, () => server.close());
   }

@@ -163,7 +163,7 @@ test('browser integration never handles credentials, preserves raw responses, an
   t.mock.method(globalThis, 'fetch', async () => json({ error: 'Organization SSO authorization required' }, 403));
   await assert.rejects(getGitHubStatus(), /SSO/);
   t.mock.method(globalThis, 'fetch', async () => new Response('<html>Static server</html>'));
-  await assert.rejects(getGitHubStatus(), /Restart pnpm copilot:server/);
+  await assert.rejects(getGitHubStatus(), /Restart Seidr with "pnpm start"/);
 });
 
 test('browser integration rejects malformed successful responses rather than inventing connection or repository state', async t => {

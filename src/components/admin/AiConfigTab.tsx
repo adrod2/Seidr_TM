@@ -4,7 +4,7 @@ import { toast } from 'sonner';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import { callLLM } from '@/lib/backend/llmClient';
-import { getCopilotModels, type CopilotModel } from '@/lib/backend/copilotClient';
+import { getCopilotStatus, type CopilotModel, type CopilotStatus } from '@/lib/backend/copilotClient';
 
 export const AiConfigTab = () => {
   const configFromDb = useLiveQuery(async () => (await db.aiConfig.get('default')) ?? null);
@@ -12,6 +12,7 @@ export const AiConfigTab = () => {
     provider: 'copilot', apiKey: '', endpoint: 'http://localhost:11434', copilotModel: ''
   });
   const [models, setModels] = useState<CopilotModel[]>([]);
+  const [account, setAccount] = useState<CopilotStatus['account'] | null>(null);
   const [testing, setTesting] = useState(false);
 
   useEffect(() => {
@@ -38,13 +39,15 @@ export const AiConfigTab = () => {
     setTesting(true);
     try {
       if (aiConfig.provider === 'copilot') {
-        const available = await getCopilotModels();
+        setAccount(null);
+        const { account: signedIn, models: available } = await getCopilotStatus();
         setModels(available);
+        setAccount(signedIn);
         if (!available.length) throw new Error('No Copilot models are available for this account.');
         if (aiConfig.copilotModel.trim() && !available.some(model => model.id === aiConfig.copilotModel.trim())) {
           throw new Error('The configured Copilot model is not available for this account.');
         }
-        toast.success(`Connected to GitHub Copilot. ${available.length} models available.`);
+        toast.success(`Connected to GitHub Copilot${signedIn.login ? ` as ${signedIn.login}` : ''}. ${available.length} models available.`);
       } else {
         await callLLM('You are a connection check. Reply briefly.', 'Reply with OK.', 'text', { id: 'default', ...aiConfig });
         toast.success(`Successfully connected to ${aiConfig.provider}!`);
@@ -96,9 +99,15 @@ export const AiConfigTab = () => {
                 Uses your GitHub Copilot account through the local Copilot SDK service. No API key is stored in the browser.
               </p>
               <p className="text-xs text-muted-foreground">
-                Sign in using <code>copilot login</code>, then run <code>pnpm copilot:server</code> in a separate terminal.
-                Your account must have Copilot access. Organization model policies and usage limits apply.
+                Works with your existing GitHub sign-in: run <code>gh auth login --web</code> once (or <code>copilot login</code>),
+                then start Seidr with <code>pnpm start</code>. Your account must have Copilot access. Organization model
+                policies and usage limits apply.
               </p>
+              {account && (
+                <p className="text-xs font-semibold text-emerald-600" role="status">
+                  Signed in as {account.login ?? 'an authenticated account'}{account.source ? ` via ${account.source}` : ''}.
+                </p>
+              )}
               <label htmlFor="copilot-model" className="block text-sm font-bold">Copilot Model (optional)</label>
               <input
                 id="copilot-model"

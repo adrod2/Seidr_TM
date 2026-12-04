@@ -68,7 +68,7 @@ export function ArchifyC4View({ srg, level, mappings, showThreats, onThreatSelec
           body: JSON.stringify(current.diagram), signal: AbortSignal.any([abort.signal, AbortSignal.timeout(40_000)]),
         });
         if (!response.headers.get('content-type')?.includes('application/json')) {
-          throw new Error('Local Archify renderer is unavailable. Restart the local service with pnpm copilot:server.');
+          throw new Error('Local Archify renderer is unavailable. Restart Seidr with "pnpm start".');
         }
         const result = await response.json();
         if (!response.ok) throw new Error(result.error || `Archify returned HTTP ${response.status}.`);

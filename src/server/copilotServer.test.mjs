@@ -13,10 +13,13 @@ const request = { systemPrompt: 'Return threats.', userPrompt: 'Example architec
 
 async function fixture(t, options = {}) {
   const calls = { sessions: [], messages: [], aborted: 0, disconnected: 0, started: 0, stopped: 0 };
+  const auth = { authenticated: options.authenticated !== false };
   const client = {
     start: async () => { calls.started++; },
     stop: async () => { calls.stopped++; },
-    getAuthStatus: async () => ({ isAuthenticated: options.authenticated !== false }),
+    getAuthStatus: async () => auth.authenticated
+      ? { isAuthenticated: true, authType: 'gh-cli', login: 'octocat' }
+      : { isAuthenticated: false },
     listModels: async () => models,
     createSession: async (config) => {
       calls.sessions.push(config);
@@ -34,22 +37,24 @@ async function fixture(t, options = {}) {
   };
   const server = createCopilotServer({ client, timeout: 1000 });
   await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));
+  const stopsBeforeClose = () => calls.stopped;
   t.after(async () => {
+    const before = stopsBeforeClose();
     await new Promise((resolve, reject) => server.close(error => error ? reject(error) : resolve()));
-    assert.equal(calls.stopped, 1);
+    assert.equal(calls.stopped, before + 1);
   });
   const url = `http://127.0.0.1:${server.address().port}/api/copilot`;
   const post = (body = request, headers = {}) => fetch(`${url}/generate`, {
     method: 'POST', headers: { 'Content-Type': 'application/json', ...headers }, body: JSON.stringify(body),
   });
-  return { url, post, calls };
+  return { url, post, calls, auth };
 }
 
 test('status checks authentication and lists real model capabilities without generating', async t => {
   const { url, calls } = await fixture(t);
   const response = await fetch(`${url}/status`);
   assert.equal(response.status, 200);
-  assert.deepEqual(await response.json(), { models: [
+  assert.deepEqual(await response.json(), { account: { login: 'octocat', source: 'GitHub CLI' }, models: [
     { id: 'text-model', name: 'Text', vision: false },
     { id: 'vision-model', name: 'Vision', vision: true },
   ] });
@@ -60,8 +65,19 @@ test('missing authentication is an actionable error, not a successful connection
   const { post, calls } = await fixture(t, { authenticated: false });
   const response = await post();
   assert.equal(response.status, 401);
-  assert.match((await response.json()).error, /copilot login/);
+  assert.match((await response.json()).error, /gh auth login --web.*copilot login/);
   assert.equal(calls.sessions.length, 0);
+});
+
+test('a sign-in after a failed check is picked up without restarting the service', async t => {
+  const { url, calls, auth } = await fixture(t, { authenticated: false });
+  assert.equal((await fetch(`${url}/status`)).status, 401);
+  assert.deepEqual([calls.started, calls.stopped], [1, 1]);
+  auth.authenticated = true;
+  const response = await fetch(`${url}/status`);
+  assert.equal(response.status, 200);
+  assert.equal((await response.json()).account.login, 'octocat');
+  assert.deepEqual([calls.started, calls.stopped], [2, 1]);
 });
 
 test('structured generation preserves JSON arrays and disables coding tools', async t => {
@@ -177,7 +193,7 @@ test('browser client sends no credentials and propagates service errors', async 
 
 test('browser client reports an offline bridge and static-host HTML instead of success', async t => {
   t.mock.method(globalThis, 'fetch', async () => { throw new TypeError('Offline'); });
-  await assert.rejects(getCopilotModels(), /pnpm copilot:server/);
+  await assert.rejects(getCopilotModels(), /pnpm start/);
   globalThis.fetch = async () => new Response('<html>Seidr</html>');
   await assert.rejects(getCopilotModels(), /service is unavailable/);
 });

@@ -24,14 +24,14 @@ async function request(path: string): Promise<Response> {
       cache: 'no-store',
     });
   } catch {
-    throw new Error('Cannot reach the local GitHub integration. Start pnpm copilot:server and use the Seidr Vite server.');
+    throw new Error('Cannot reach the local GitHub integration. Start Seidr with "pnpm start".');
   }
   return response;
 }
 
 async function readJson<T>(response: Response, schema: z.ZodType<T>): Promise<T> {
   const body: unknown = await response.json().catch(() => {
-    throw new Error('GitHub integration is unavailable. Restart pnpm copilot:server and use the Seidr Vite server.');
+    throw new Error('GitHub integration is unavailable. Restart Seidr with "pnpm start".');
   });
   if (!response.ok) {
     const error = errorSchema.safeParse(body);

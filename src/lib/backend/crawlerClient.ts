@@ -23,12 +23,12 @@ export const crawlUrl = async (url: string): Promise<CrawlResult> => {
       signal: AbortSignal.timeout(90_000),
     });
   } catch (error) {
-    throw new Error(`Cannot reach the local crawl service. Run "pnpm copilot:server". ${
+    throw new Error(`Cannot reach the local crawl service. Start Seidr with "pnpm start". ${
       error instanceof Error ? error.message : 'Connection failed.'
     }`);
   }
   const data = await response.json().catch(() => {
-    throw new Error('Crawl service is unavailable. Run "pnpm copilot:server" and use the Seidr Vite server.');
+    throw new Error('Crawl service is unavailable. Start Seidr with "pnpm start".');
   });
   if (!response.ok) throw new Error(data.error || `Crawl service returned HTTP ${response.status}.`);
   if (!Array.isArray(data.pages)) throw new Error('Invalid crawl response.');

@@ -97,104 +97,99 @@ Seidr has two parts that run side by side on your computer:
 - **Frontend** (the web app you use in the browser), served by Vite on `http://127.0.0.1:8080`.
 - **Local Copilot service** (a small Node.js bridge, i.e. a helper server), on `http://127.0.0.1:3001`. It talks to GitHub Copilot, GitHub repositories, the URL spider and the Archify diagram renderer on your behalf.
 
-### 1. Prerequisites
+### Quick start
 
-| Requirement | Why it is needed | Check |
-|-------------|------------------|-------|
-| **Node.js 22.18+** (LTS, Node 24 recommended) | Runs the frontend tooling and the local service | `node --version` |
-| **pnpm 10+** (package manager) | Installs dependencies from the lockfile | `pnpm --version` |
-| **Git** | Clones the repository | `git --version` |
-| **GitHub account with a Copilot plan** (Free, Pro, Pro+, Business or Enterprise) | Powers every AI agent | [github.com/settings/copilot](https://github.com/settings/copilot) |
-| **GitHub Copilot CLI** | Signs you in to Copilot on this machine | `copilot --version` |
-| **GitHub CLI** (`gh`, optional) | Only needed to analyse GitHub repositories | `gh --version` |
+You only need **Node.js 22.18+**, the **GitHub CLI** (`gh`) and a GitHub account with a **Copilot plan** (Free, Pro, Pro+, Business or Enterprise).
 
-If pnpm is missing, enable it through Corepack (Node's built-in package-manager launcher):
-```bash
-corepack enable
-corepack prepare pnpm@latest --activate
-```
-
-> **Business / Enterprise users:** your organization admin must allow **Copilot CLI** (and the models you want) in the organization's Copilot policies, otherwise sign-in succeeds but requests are refused.
-
-### 2. Install Seidr
-
-```bash
-git clone https://github.com/adrod2/Seidr_TM.git
-cd Seidr_TM
-pnpm install --frozen-lockfile
-```
-
-`--frozen-lockfile` installs the exact tested dependency versions, including the official `@github/copilot-sdk`.
-
-### 3. Configure GitHub Copilot
-
-1. **Install the Copilot CLI** (see the [official guide](https://docs.github.com/en/copilot/how-tos/copilot-cli/set-up-copilot-cli/install-copilot-cli)):
+1. **Enable pnpm** (the package manager, bundled with Node through Corepack):
    ```bash
-   npm install -g @github/copilot      # any OS
-   # or: winget install GitHub.Copilot  (Windows)
-   # or: brew install --cask copilot-cli  (macOS/Linux)
+   corepack enable
    ```
-2. **Sign in** with the account that has Copilot access:
+2. **Sign in to GitHub once** with the account that has Copilot:
    ```bash
-   copilot login
+   gh auth login --web
    ```
-   Follow the device-code prompt (a one-time code you paste into github.com). Alternatively run `copilot` and type `/login`.
-3. **Confirm the login works** by starting `copilot` once and asking a short question, then exit with `/exit`.
+   This single sign-in powers both the AI agents (GitHub Copilot) and GitHub repository access.
+3. **Get Seidr and install dependencies:**
+   ```bash
+   git clone https://github.com/ingka-group-digital/Seidr_TM.git
+   cd Seidr_TM
+   pnpm install
+   ```
+4. **Start everything with one command**, from the project folder (the `Seidr_TM` folder that contains `package.json`):
+   ```bash
+   pnpm start
+   ```
+   The terminal confirms `✓ GitHub Copilot: signed in as <you> via GitHub CLI`. Open **http://127.0.0.1:8080**.
 
-How it works: the local service uses the Copilot SDK (software development kit), which reuses the login stored in `~/.copilot` (`%USERPROFILE%\.copilot` on Windows). No token is copied into Seidr or the browser. To use a different login folder, set `COPILOT_HOME` before starting the service. Model availability, organization policies and Copilot usage limits (premium requests) apply.
+That's it: GitHub Copilot is the default AI provider, so no API keys or settings are required. Press `Ctrl+C` to stop.
 
-### 4. Configure GitHub repository access (optional)
+**AI engine status:** the card in the lower-left corner of the sidebar shows the live connection to the AI engine:
 
-Only needed if you want Seidr to analyse GitHub repositories (code plus metadata and documentation). The Copilot login alone does **not** grant repository access.
+| Indicator | Meaning |
+|-----------|---------|
+| 🟢 `<your GitHub login>` · Copilot connected · N models | Signed in and ready |
+| 🔴 Not signed in | Run `gh auth login --web`, then switch back to the Seidr window |
+| 🔴 Local service offline | The local Copilot service is not running; start Seidr with `pnpm start` |
+| 🟡 Checking AI engine… | Connection test in progress |
 
-```bash
-gh auth login --hostname github.com --web
-gh auth status            # confirm the active account
-```
+It refreshes every minute and when you return to the window (without spending Copilot requests). Click it to open the AI settings. For other providers (OpenAI, Gemini, Claude, Ollama) it shows whether a key or endpoint is configured.
 
-- Use an account or token authorized for the target repositories. Classic tokens need the `repo` scope for private repositories; fine-grained tokens need the selected repositories plus **Metadata: Read** and **Contents: Read**.
+### How the Copilot sign-in works
+
+Seidr's local service uses the official Copilot SDK (software development kit), which ships its own Copilot runtime, so **installing the Copilot CLI is not required**. It uses the first sign-in it finds:
+
+| Sign-in | When to use it |
+|---------|----------------|
+| `gh auth login --web` (**recommended**) | One login for Copilot and repositories |
+| `copilot login` (Copilot CLI) | If you already use the Copilot CLI |
+| `GH_TOKEN`, `GITHUB_TOKEN` or `COPILOT_GITHUB_TOKEN` environment variable | Automation or headless machines |
+
+No token is copied into Seidr or the browser. If you sign in after starting Seidr, just click **Test Connection** again; no restart is needed. Model availability, organization policies and Copilot usage limits (premium requests) apply.
+
+> **Business / Enterprise users:** your organization admin must allow Copilot CLI/SDK use and the models you want in the organization's Copilot policies, otherwise sign-in succeeds but requests are refused.
+
+### GitHub repository access
+
+Uses the same `gh` login. Check it with `gh auth status` and switch accounts with `gh auth switch --hostname github.com`.
+
+- Private repositories need an account or token authorized for them (classic tokens: `repo` scope; fine-grained tokens: **Metadata: Read** and **Contents: Read**).
 - Organizations using SSO (single sign-on) may require you to authorize the token for that organization.
-- Seidr only reads; it never writes to repositories or changes your CLI sign-in. Switch accounts with `gh auth switch --hostname github.com`.
+- Seidr only reads; it never writes to repositories or changes your CLI sign-in.
 
-### 5. Environment variables
+### Optional settings
 
-Copy the example file (it only holds server-side settings):
-```bash
-cp .env.example .env        # Windows PowerShell: Copy-Item .env.example .env
-```
+Copy `.env.example` to `.env` only if you need to change a default (it holds server-side settings only):
 
 | Variable | Default | Purpose |
 |----------|---------|---------|
 | `SEIDR_COPILOT_PORT` | `3001` | Port of the local Copilot service (the frontend proxy follows it) |
-| `COPILOT_HOME` | `~/.copilot` | Folder holding the Copilot CLI login |
+| `COPILOT_HOME` | `~/.copilot` | Folder holding a Copilot CLI login |
 
-**Never put GitHub credentials in a `VITE_` variable**: Vite embeds those into browser files. Optional legacy provider keys (OpenAI, Gemini, Claude, Ollama) are set in **Administration > AI Models** and stored in your browser database. The former `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` settings are no longer used.
+**Never put GitHub credentials in a `VITE_` variable**: Vite embeds those into browser files. Optional legacy provider keys (OpenAI, Gemini, Claude, Ollama) are set in **Administration > AI Models** and stored in your browser database.
 
-### 6. Start the app
+### Running the parts separately
 
-Open two terminals in the project folder:
+`pnpm start` runs both parts below. For development you can run them in two terminals instead:
 
 ```bash
-# Terminal 1: local Copilot service
-pnpm copilot:server
-
-# Terminal 2: web app
-pnpm dev
+pnpm copilot:server   # local Copilot service on 127.0.0.1:3001
+pnpm dev              # web app on 127.0.0.1:8080
 ```
 
-Then open **http://127.0.0.1:8080**. Vite proxies (forwards) `/api/copilot`, `/api/crawl`, `/api/github` and `/api/archify` to the local service. Both services listen on loopback only (your own machine); do not expose this single-user bridge as a public or multi-user API.
+Vite proxies (forwards) `/api/copilot`, `/api/crawl`, `/api/github` and `/api/archify` to the local service. Both listen on loopback only (your own machine); do not expose this single-user bridge as a public or multi-user API.
 
-### 7. First-time configuration in the app
+### Optional in-app configuration
 
 1. Go to **Administration** (Settings icon in the sidebar) > **AI Models**.
-2. **GitHub Copilot** is selected by default. Click **Test Connection**: it checks your login and loads the models you can use (it does not spend a request).
+2. **GitHub Copilot** is selected by default. Click **Test Connection**: it shows the signed-in account and loads the models you can use (it does not spend a request).
 3. Pick a model or leave it blank to use Copilot's default (a vision-capable model is chosen automatically for diagram images). Click **Save Configuration**.
 4. (Optional) In **Integrations**, click **Check Connection** under GitHub to confirm repository access.
 5. (Optional) In **System Context**, upload organizational security policies (PDF, DOCX, CSV) to give the agents more context.
 
 Existing provider settings are preserved on upgrade. Agent caches are separated per provider and model, so switching never reuses another model's results.
 
-### 8. Create your first threat model
+### Create your first threat model
 
 1. Click **New Model** in the sidebar and name your system.
 2. Add a description and any of: reference URL (**Scan Now** previews what the spider found), architecture diagrams (PNG/JPG), context files and GitHub repositories (several allowed).
@@ -215,12 +210,14 @@ The selected method is shown with the assessment and informs the findings' frame
 
 | Symptom | Fix |
 |---------|-----|
-| "Not signed in" / 401 on **Test Connection** | Run `copilot login` again, then restart `pnpm copilot:server` |
-| Connection test passes but analysis is refused | Check your Copilot plan, organization Copilot CLI/model policies and usage limits |
+| "Not signed in" / 401 on **Test Connection** | Run `gh auth login --web` (or `copilot login`), then click **Test Connection** again |
+| Connection test passes but analysis is refused | Check your Copilot plan, organization Copilot policies and usage limits |
 | No models listed or chosen model fails on diagrams | Pick a vision-capable model or leave the model blank |
-| Frontend shows "service unavailable" | Make sure `pnpm copilot:server` is running and the port matches `SEIDR_COPILOT_PORT` |
+| Frontend shows "service unavailable" | Start Seidr with `pnpm start` (or make sure `pnpm copilot:server` is running) |
+| `pnpm start` says dependencies are missing | Run `pnpm install` |
+| `ERR_PNPM_NO_IMPORTER_MANIFEST_FOUND` / "no package.json" | Run the command from the project folder that contains `package.json` |
 | GitHub repositories not found / 403 | Run `gh auth status`; check account, token scopes and SSO authorization |
-| Port 8080 or 3001 already in use | Stop the other process or change `SEIDR_COPILOT_PORT` |
+| Port 8080 or 3001 already in use | Close the other program or Seidr instance, or change `SEIDR_COPILOT_PORT` |
 
 ### Production preview and deployment
 

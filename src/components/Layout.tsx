@@ -20,6 +20,7 @@ import { SeidrLogo } from './SeidrLogo';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 import { assessmentSummary } from '@/lib/backend/assessmentQuality';
+import { getCopilotStatus } from '@/lib/backend/copilotClient';
 
 const Sidebar = () => {
   const navItems = [
@@ -57,17 +58,77 @@ const Sidebar = () => {
       </div>
       
       <div className="p-4 border-t border-border/50">
-        <div className="flex items-center gap-3 px-4 py-3 rounded-2xl bg-secondary/30">
-          <div className="h-8 w-8 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm">
-            JD
-          </div>
-          <div className="flex flex-col">
-            <span className="text-sm font-medium">Jane Doe</span>
-            <span className="text-xs text-muted-foreground">Org Admin</span>
-          </div>
-        </div>
+        <AiConnectionStatus />
       </div>
     </div>
+  );
+};
+
+type AiStatus =
+  | { state: 'checking' }
+  | { state: 'connected'; title: string; detail: string }
+  | { state: 'error'; title: string; detail: string };
+
+const PROVIDER_NAMES: Record<string, string> = { openai: 'OpenAI', gemini: 'Google Gemini', claude: 'Anthropic Claude', ollama: 'Ollama' };
+
+const AiConnectionStatus = () => {
+  const navigate = useNavigate();
+  const config = useLiveQuery(async () => (await db.aiConfig.get('default')) ?? null);
+  const [status, setStatus] = useState<AiStatus>({ state: 'checking' });
+  const provider = config?.provider ?? 'copilot';
+
+  useEffect(() => {
+    if (config === undefined) return;
+    if (provider !== 'copilot') {
+      const name = PROVIDER_NAMES[provider] ?? provider;
+      const ready = provider === 'ollama' ? Boolean(config?.endpoint) : Boolean(config?.apiKey);
+      setStatus(ready
+        ? { state: 'connected', title: name, detail: provider === 'ollama' ? 'Local endpoint configured' : 'API key configured' }
+        : { state: 'error', title: name, detail: 'Not configured' });
+      return;
+    }
+    let active = true;
+    const check = async () => {
+      try {
+        const { account, models } = await getCopilotStatus();
+        if (active) setStatus({ state: 'connected', title: account.login ?? 'GitHub Copilot',
+          detail: `Copilot connected · ${models.length} models` });
+      } catch (error) {
+        if (!active) return;
+        const message = error instanceof Error ? error.message : '';
+        setStatus({ state: 'error', title: 'GitHub Copilot',
+          detail: /reach|unavailable/i.test(message) ? 'Local service offline' : /signed in/i.test(message) ? 'Not signed in' : 'Connection error' });
+      }
+    };
+    setStatus({ state: 'checking' });
+    void check();
+    const timer = window.setInterval(check, 60_000);
+    window.addEventListener('focus', check);
+    return () => { active = false; window.clearInterval(timer); window.removeEventListener('focus', check); };
+  }, [config, provider]);
+
+  const dot = status.state === 'connected' ? 'bg-emerald-500' : status.state === 'error' ? 'bg-destructive' : 'bg-amber-400 animate-pulse';
+  const title = status.state === 'checking' ? 'Checking AI engine…' : status.title;
+  const detail = status.state === 'checking' ? (provider === 'copilot' ? 'GitHub Copilot' : PROVIDER_NAMES[provider] ?? provider) : status.detail;
+  const initials = status.state === 'connected' ? title.slice(0, 2).toUpperCase() : 'AI';
+
+  return (
+    <button
+      type="button"
+      onClick={() => navigate('/admin')}
+      title={`${title} — ${detail}. Open AI settings`}
+      aria-label={`AI engine status: ${title}, ${detail}. Open AI settings`}
+      className="w-full text-left flex items-center gap-3 px-4 py-3 rounded-2xl bg-secondary/30 hover:bg-secondary/60 transition-colors"
+    >
+      <div className="relative h-8 w-8 flex-shrink-0 rounded-full bg-primary/20 flex items-center justify-center text-primary font-bold text-sm">
+        {initials}
+        <span className={`absolute -bottom-0.5 -right-0.5 h-3 w-3 rounded-full border-2 border-card ${dot}`} />
+      </div>
+      <div className="flex flex-col min-w-0" role="status" aria-live="polite">
+        <span className="text-sm font-medium truncate">{title}</span>
+        <span className={`text-xs truncate ${status.state === 'error' ? 'text-destructive' : 'text-muted-foreground'}`}>{detail}</span>
+      </div>
+    </button>
   );
 };
 

@@ -26,9 +26,10 @@ export const Instructions = () => {
           A comprehensive guide on how to generate AI-driven threat models and interpret the resulting security reports.
         </p>
         <p className="text-muted-foreground mt-2 text-sm">
-          To use GitHub Copilot, sign in with <code>copilot login</code> and start <code>pnpm copilot:server</code> in a
-          separate terminal. In <strong>Administration &gt; AI Models</strong>, select <strong>GitHub Copilot</strong>,
-          test the connection, and save. Diagram uploads require a vision-capable model.
+          Seidr uses your GitHub Copilot account by default. Sign in once with <code>gh auth login --web</code> (or
+          <code> copilot login</code>) and start the app with <code>pnpm start</code>. Use <strong>Administration &gt; AI
+          Models &gt; Test Connection</strong> to confirm the signed-in account; choosing a model is optional. Diagram
+          uploads require a vision-capable model.
         </p>
       </div>
 
