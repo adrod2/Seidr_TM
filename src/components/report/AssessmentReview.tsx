@@ -7,7 +7,7 @@ import { compareAssessments, type ReconciliationCommand } from '@/lib/backend/as
 import { buildAssessmentExport } from '@/lib/reportExport';
 import { getErrorMessage } from '@/lib/backend/inputUtils';
 import { sanitiseSection } from '@/lib/backend/analysisContext';
-import { assessmentSummary, changeAssessmentScope, emptyReleaseDecision, makeEvidenceSource, qualitySchema, rateRisk, resetRiskReview, riskDefinition, riskIssues, LIKELIHOOD_LEVELS, IMPACT_LEVELS,
+import { assessmentSummary, changeAssessmentScope, emptyReleaseDecision, makeEvidenceSource, qualitySchema, rateRisk, resetRiskReview, riskDefinition, riskIssues, isProposedRating, LIKELIHOOD_LEVELS, IMPACT_LEVELS,
   type AssessmentQuality, type EvidenceSource, type RiskRating, type RiskRecord } from '@/lib/backend/assessmentQuality';
 import { assessmentReadiness, recordedDecisionLabel, releaseDecisionIssues } from '@/lib/backend/assessmentWorkflow';
 import { generatePendingTreatment } from '@/lib/backend/assessmentJobs';
@@ -22,6 +22,7 @@ const lines = (value: string) => value.split('\n').map(item => item.trim()).filt
 
 function RatingEditor({ label, rating, onChange }: { label: string; rating: RiskRating; onChange: (rating: RiskRating) => void }) {
   return <fieldset className="rounded-xl border border-border p-3 space-y-3"><legend className="px-1 font-semibold">{label}: {rateRisk(rating).band}</legend>
+    {isProposedRating(rating) && <p className="text-xs rounded-lg bg-primary/10 p-2">Proposed by Seidr analysis. Adjust it if needed, then replace the reviewer below with your name or role to confirm it.</p>}
     <div className="grid gap-3 md:grid-cols-2">{(['likelihood', 'impact'] as const).map(dimension => <label key={dimension} className="text-sm space-y-1">
       <span className="block capitalize">{dimension}</span><select className={fieldClass} value={rating[dimension] ?? ''}
         onChange={event => onChange({ ...rating, [dimension]: event.target.value ? Number(event.target.value) : null })}>
@@ -169,13 +170,13 @@ export function AssessmentReview({ model, initialRiskId, onDirtyChange }: { mode
   const issues = risk ? riskIssues(risk, draft, sources) : [];
   const readiness = assessmentReadiness(draft);
   const generateTreatment = async () => {
-    if (dirty || draft.revision !== model.quality!.revision) { toast.error('Save or reload the review draft before generating missing treatment.'); return; }
+    if (dirty || draft.revision !== model.quality!.revision) { toast.error('Save or reload the review draft before generating missing treatment or ratings.'); return; }
     jobController.current = new AbortController();
-    setGenerating(true); setJobProgress('Starting missing treatment plans...');
+    setGenerating(true); setJobProgress('Starting missing treatment plans and ratings...');
     try {
       await generatePendingTreatment(model.id, jobController.current.signal, (done, total) => setJobProgress(`${done} / ${total} plans processed`));
       setDraft(qualitySchema.parse((await db.threatModels.get(model.id))?.quality));
-      toast.info('Treatment generation saved. Review proposed owners and tests; verification has not been performed.');
+      toast.info('Generation saved. Review the proposed ratings, owners and tests; verification has not been performed.');
     } catch (error) { console.error('Treatment generation failed', error); toast.error(getErrorMessage(error)); }
     finally { setGenerating(false); setJobProgress(''); jobController.current = null; }
   };
@@ -211,8 +212,8 @@ export function AssessmentReview({ model, initialRiskId, onDirtyChange }: { mode
       <p className="text-xs text-muted-foreground">Rubric seidr-5x5-v1: likelihood × impact, 1–5 each. Low 1–5; Medium 6–11; High 12–19; Critical 20–25. Unknown is never low. Adjusting business thresholds requires a new rubric version. Local records are not tamper-proof.</p>
       <p className="text-xs text-muted-foreground">Changing scope, environment, version, scenarios, source references or treatment definitions resets affected ratings and verification. Save those changes before recording a fresh review. Retained artifacts remain available.</p>
       <div className="flex flex-wrap gap-3 items-center text-sm">
-        <button type="button" className="text-primary underline disabled:opacity-50" disabled={generating || saving || !draft.risks.some(risk => !risk.actions.length)}
-          onClick={generateTreatment}>Generate / retry missing treatment</button>
+        <button type="button" className="text-primary underline disabled:opacity-50" disabled={generating || saving || !draft.risks.some(risk => !risk.actions.length || rateRisk(risk.current).score === null)}
+          onClick={generateTreatment}>Generate / retry missing treatment and risk ratings</button>
         {generating && <><span role="status">{jobProgress}</span><button type="button" className="underline" onClick={() => jobController.current?.abort()}>Cancel remaining plans (active calls finish)</button></>}
       </div>
     </header>

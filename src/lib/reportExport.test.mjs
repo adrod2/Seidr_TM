@@ -3,6 +3,8 @@ import { test } from 'node:test';
 import XLSX from 'xlsx';
 import { buildFindingsCsv, dreadMean, mitigationActions, prioritizeThreats, reportArchitecture,
   reportFindings, reportOverview, reportTranslationPayload, mergeReportTranslation, scoreLabel } from './reportExport.ts';
+import { unknownRisk } from './backend/assessmentQuality.ts';
+import { riskMapMatrix, riskMapRows } from './riskMap.ts';
 
 const finding = (id, severity = 'High', cvssScore = 7.5) => ({
   id, severity, cvssScore, title: `Finding ${id}`, category: 'STRIDE: Spoofing', componentId: 'AUTH',
@@ -22,6 +24,35 @@ const model = (threats = []) => ({
     edges: [{ id: 'e1', sourceId: 'API', targetId: 'AUTH', label: 'Authorizes request' }, { id: 'e2', sourceId: 'AUTH', targetId: 'MISSING' }],
     trustBoundaries: ['Internet', 'Private network'],
   },
+});
+
+test('risk map counts canonical business scenarios once, not observations or technical scores', () => {
+  const low = { ...finding('R-LOW', 'Critical', 10), mitigations: [' Add a scope check. ', 'Retest access.'] };
+  const unrated = finding('R-UNKNOWN', 'Critical', 9.9);
+  const high = finding('R-HIGH', 'Low', 2);
+  const lowRisk = unknownRisk(low);
+  lowRisk.current = { likelihood: 1, impact: 2, rationale: 'Restricted prerequisites.', reviewer: 'Reviewer' };
+  lowRisk.actions = [{ description: 'Add a scope check.' }];
+  const unratedRisk = unknownRisk(unrated);
+  unratedRisk.current.impact = 5;
+  unratedRisk.target = { likelihood: 5, impact: 5, rationale: 'Conditional estimate.', reviewer: '' };
+  const highRisk = unknownRisk(high);
+  highRisk.current = { likelihood: 4, impact: 4, rationale: 'Business disruption.', reviewer: 'Reviewer' };
+  const rows = riskMapRows({ threats: [low, unrated, high, finding('UNLINKED')], quality: {
+    risks: [lowRisk, unratedRisk, highRisk],
+    observations: [
+      { riskId: low.id, finding: { ...finding('OBS-1'), mitigations: ['Retest access.'] } },
+      { riskId: low.id, finding: { ...finding('OBS-2'), mitigations: ['Review audit records.'] } },
+      { riskId: high.id, finding: { ...finding('OBS-3'), mitigations: ['Do not copy to other risks.'] } },
+    ],
+  } });
+  assert.deepEqual(rows.map(row => [row.risk.id, row.current.band]), [[high.id, 'High'], [low.id, 'Low'], [unrated.id, 'Not rated']]);
+  assert.deepEqual(rows[1].suggestions.map(([description, titles]) => [description, [...titles]]), [
+    ['Retest access.', [low.title, 'Finding OBS-1']], ['Review audit records.', ['Finding OBS-2']],
+  ]);
+  assert.deepEqual(riskMapMatrix(rows).flatMap(({ likelihood, cells }) => cells.filter(cell => cell.count).map(cell =>
+    [likelihood, cell.impact, cell.count])), [[4, 4, 1], [1, 2, 1]]);
+  assert.deepEqual(riskMapRows(model([high])), []);
 });
 
 test('findings rank by severity, then numeric CVSS, without mutating saved order', () => {

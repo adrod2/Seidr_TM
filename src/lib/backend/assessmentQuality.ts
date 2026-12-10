@@ -33,10 +33,18 @@ export const releaseDecisionSchema = z.object({
 export const emptyReleaseDecision = () => ({
   state: 'Not recorded' as const, owner: '', rationale: '', at: '', expiresAt: '', reviewTrigger: '', conditions: [],
 });
+/** Reviewer marker for ratings proposed by Seidr's analysis; a person must confirm before a terminal decision. */
+export const SEIDR_RATING_REVIEWER = 'Seidr analysis (proposal - confirm or adjust)';
+const proposedRatingSchema = z.object({
+  likelihood: z.coerce.number().int().min(1).max(5), impact: z.coerce.number().int().min(1).max(5), rationale: text.trim().min(1),
+});
 export const mitigationProposalSchema = z.object({
   narrative: text.min(1),
   actions: z.array(actionSchema.omit({ id: true, owner: true, status: true, verification: true })).min(1),
+  // A malformed rating never fails the treatment proposal; the risk simply stays unrated.
+  risk: z.object({ current: proposedRatingSchema, target: proposedRatingSchema.optional() }).optional().catch(undefined),
 });
+export type MitigationProposal = z.infer<typeof mitigationProposalSchema>;
 export function parseMitigationProposal(value: unknown, requirementIds: readonly string[] = []) {
   const proposal = mitigationProposalSchema.parse(value);
   for (const action of proposal.actions) {
@@ -297,10 +305,12 @@ export function riskIssues(risk: RiskRecord, quality: AssessmentQuality, sources
   const current = rateRisk(risk.current).score;
   if (inherent !== null && current !== null && current < inherent && !evidencedControls.length) issues.push('Current risk cannot be reduced by unevidenced controls.');
   if (rateRisk(risk.current).score !== null && (!risk.current.rationale.trim() || !risk.current.reviewer.trim())) issues.push('Current risk rating requires rationale and a reviewer.');
+  const proposedRating = isProposedRating(risk.current);
+  if (proposedRating) issues.push('Current risk rating was proposed by Seidr analysis; confirm or adjust it and record yourself as reviewer.');
   if (quality.conflicts.some(conflict => !conflict.resolved && (!conflict.riskIds.length || conflict.riskIds.includes(risk.id)))) issues.push('Material conflicting claims remain unresolved.');
   if (current === null) issues.push('Current business risk is not rated.');
   if (['Closed with evidence', 'Accepted risk'].includes(risk.disposition)) {
-    if (current === null) issues.push('A terminal decision requires a reviewed current risk rating.');
+    if (current === null || proposedRating) issues.push('A terminal decision requires a reviewed current risk rating.');
     if (!quality.rubric.approvedBy.trim() || !Number.isFinite(Date.parse(quality.rubric.approvedAt))) issues.push('The business risk rubric has not been approved.');
   }
   if (risk.disposition === 'Closed with evidence') {
@@ -323,6 +333,31 @@ export function riskDefinition(risk: RiskRecord): string {
   return JSON.stringify([scenarioValues(risk.scenario), risk.references, risk.missingEvidence.map(request => [request.question, request.verification]),
     risk.controls.map(control => [control.description, control.state]),
     risk.actions.map(action => [action.id, action.description, action.acceptanceTest, action.expectedArtifact, action.dependencies, action.requirements])]);
+}
+
+export const isProposedRating = (rating: RiskRating) => rating.reviewer === SEIDR_RATING_REVIEWER;
+
+/**
+ * Pre-fills a risk's ratings from Seidr's analysis so the review starts populated. Human-entered ratings are never overwritten.
+ * Inherent equals current: no control is verified at generation time, so nothing may reduce current risk.
+ */
+export function applyProposedRating(risk: RiskRecord, proposal: MitigationProposal['risk'], setDisposition = false): boolean {
+  if (!proposal) return false;
+  // Each rating is handled independently: only blank or still-proposed ratings may be (re)filled.
+  const replaceable = (value: RiskRating) => isProposedRating(value) || (value.likelihood === null && value.impact === null
+    && !value.rationale.trim() && !value.reviewer.trim());
+  const rating = (value: { likelihood?: number; impact?: number; rationale?: string }): RiskRating =>
+    ({ likelihood: value.likelihood ?? null, impact: value.impact ?? null, rationale: value.rationale ?? '', reviewer: SEIDR_RATING_REVIEWER });
+  const target = proposal.target && proposal.target.likelihood * proposal.target.impact <= proposal.current.likelihood * proposal.current.impact
+    ? proposal.target : undefined;
+  let changedCurrent = false;
+  if (replaceable(risk.current)) { risk.current = rating(proposal.current); changedCurrent = true; }
+  if (replaceable(risk.inherent)) risk.inherent = rating(proposal.current);
+  if (replaceable(risk.target)) risk.target = target ? rating(target) : unknownRating();
+  if (changedCurrent && setDisposition && ['Blocker', 'Owner acceptance required'].includes(risk.disposition)) {
+    risk.disposition = ['Critical', 'High'].includes(rateRisk(risk.current).band) ? 'Blocker' : 'Owner acceptance required';
+  }
+  return changedCurrent;
 }
 
 export function resetRiskReview(risk: RiskRecord): void {

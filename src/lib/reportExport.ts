@@ -15,13 +15,23 @@ export interface ExportReport extends ThreatModel {
 export const REPORT_STRINGS = {
   reportTitle: 'Threat Model Report',
   reportSubtitle: 'Security and privacy risk assessment',
-  qualityLanguageNote: 'The evidence and decision appendix retains original record language and exact state/identifier terminology. Translated summaries are reading aids, not newly approved decisions or translated source quotations.',
+  qualityLanguageNote: 'Business risk, evidence and decision records retain their original language and exact state/identifier terminology. Translated summaries are reading aids, not newly approved decisions or translated source quotations.',
   systemName: 'System name',
   modelId: 'Assessment ID',
   dateGenerated: 'Assessment date',
   framework: 'Assessment methodology',
   riskScore: 'Overall risk score',
   findingsSummary: 'Findings summary',
+  contents: 'Contents',
+  threatFindings: 'Threat findings by severity',
+  businessRisks: 'Business risks by current rating',
+  priorityRisks: 'Priority risks for decision-makers',
+  riskHeatmap: 'Business risk heat map (current rating)',
+  aboutAssessment: 'About this assessment',
+  strategicDecisions: 'Strategic decision-making',
+  technicalRisks: 'Technical details of business risks',
+  noBusinessRisks: 'No business-risk scenarios were recorded. Technical threat severity is not a substitute for assessing business risk.',
+  businessRiskMethod: 'Current business risk uses likelihood × business impact (each 1–5). Low: 1–5; Medium: 6–11; High: 12–19; Critical: 20–25. Unrated is not low. Conditional target risk is not current risk.',
   systemOverview: 'System overview',
   totalFindings: 'Total findings',
   affectedComponents: 'Affected components',
@@ -57,7 +67,7 @@ export const REPORT_STRINGS = {
   evidence: 'Evidence and source references',
   exploitationPath: 'Exploitation path',
   exploitationRisk: 'Exploitation risk',
-  riskNote: 'CVSS estimates technical severity, not the probability of exploitation. Findings are modeled risks, not proof of a successful exploit or live testing.',
+  riskNote: 'CVSS estimates technical severity, not business risk or the probability of exploitation. Threat findings are not proof of a successful exploit or live testing.',
   missingRisk: 'No separate exploitation-likelihood assessment was recorded. Validate attack prerequisites, existing controls and impact before accepting this risk.',
   suggestedMitigation: 'Suggested mitigation action',
   noMitigation: 'No mitigation action was recorded. Define and validate a treatment plan before closing this finding.',
@@ -112,7 +122,7 @@ export const prioritizeThreats = (threats: Threat[] = []) => [...threats].sort((
     || (validScore(b.cvssScore) ? b.cvssScore : -1) - (validScore(a.cvssScore) ? a.cvssScore : -1);
 });
 
-export function mitigationActions(threat: Threat): string[] {
+export function mitigationActions(threat: Pick<Threat, 'mitigation' | 'mitigations'>): string[] {
   return [...new Set([threat.mitigation, ...(threat.mitigations || [])]
     .filter((text): text is string => typeof text === 'string' && !!text.trim()).map(text => text.trim()))];
 }

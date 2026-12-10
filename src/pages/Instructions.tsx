@@ -1,198 +1,114 @@
 import React from 'react';
-import { 
-  PlusCircle, 
-  FileText, 
-  Image as ImageIcon, 
-  Github, 
-  Play, 
-  ShieldAlert, 
-  GitMerge, 
-  CheckSquare, 
-  FileCheck, 
-  Download,
-  BookOpen,
-  Info
+import { Link } from 'react-router-dom';
+import {
+  BookOpen, PlusCircle, FileText, Image as ImageIcon, Github, Play, LayoutDashboard, Grid3X3, ShieldAlert,
+  GitMerge, CheckSquare, ClipboardCheck, FileCheck, Download, RotateCcw, Lightbulb, type LucideIcon,
 } from 'lucide-react';
 
-export const Instructions = () => {
-  return (
-    <div className="max-w-5xl mx-auto space-y-8 pb-12">
-      <div>
-        <h2 className="text-2xl font-bold flex items-center gap-3">
-          <BookOpen className="h-6 w-6 text-primary" />
-          Platform Instructions
-        </h2>
-        <p className="text-muted-foreground mt-2">
-          A comprehensive guide on how to generate AI-driven threat models and interpret the resulting security reports.
-        </p>
-        <p className="text-muted-foreground mt-2 text-sm">
-          Seidr uses your GitHub Copilot account by default. Sign in once with <code>gh auth login --web</code> (or
-          <code> copilot login</code>) and start the app with <code>pnpm start</code>. Use <strong>Administration &gt; AI
-          Models &gt; Test Connection</strong> to confirm the signed-in account; choosing a model is optional. Diagram
-          uploads require a vision-capable model.
-        </p>
+type Item = { icon: LucideIcon; title: string; body: React.ReactNode };
+
+const QUICK_START = [
+  { step: '1', title: 'Sign in once', body: <>Run <code>gh auth login --web</code> with the GitHub account that has Copilot.</> },
+  { step: '2', title: 'Start Seidr', body: <>Run <code>pnpm start</code> in the project folder and open the app.</> },
+  { step: '3', title: 'Check the status', body: <>The card in the lower-left corner shows your account and a green dot when Copilot is ready.</> },
+];
+
+const CREATE_STEPS: Item[] = [
+  { icon: PlusCircle, title: 'Name the system', body: <>Click <strong>New Model</strong> and give the system a clear name (include your service code if you use one).</> },
+  { icon: FileText, title: 'Describe it', body: <>Explain components, data flows and trust boundaries. Attach documents (PDF, Word, Excel, Markdown, Terraform and more); each input is read and listed in the report.</> },
+  { icon: ImageIcon, title: 'Add diagrams', body: <>Upload architecture images or PDFs. Seidr extracts components and data flows. Diagram images need a vision-capable model.</> },
+  { icon: Github, title: 'Link repositories (optional)', body: <>Add one or more GitHub repositories. Seidr reads code, metadata and documentation with your <code>gh</code> sign-in. You can also add a reference URL; up to 25 relevant public pages are summarized.</> },
+  { icon: Play, title: 'Run the analysis', body: <>Choose <strong>STRIDE</strong>, <strong>PASTA</strong> or <strong>Hybrid TM</strong> (STRIDE + LINDDUN privacy + PASTA business risk) and click <strong>Run Analysis</strong>.</> },
+];
+
+const REPORT_TABS: Item[] = [
+  { icon: LayoutDashboard, title: 'Findings', body: 'Summary of all findings by severity and component, with the top findings to act on first.' },
+  { icon: Grid3X3, title: 'Risk map', body: 'Heat map of business risk (likelihood × impact). Each risk explains its rating rationale, linked findings and the suggested treatment plan.' },
+  { icon: ShieldAlert, title: 'Threat Catalog', body: 'Every threat ranked from Critical to Low, with evidence, exploitation path, CVSS score and mitigations. Filter by severity or category.' },
+  { icon: GitMerge, title: 'C4 Architecture', body: 'Editable L1/L2/L3 diagram. Red callouts show each threat’s severity, score and name; click one to open it. Use the Threat explorer to locate findings.' },
+  { icon: CheckSquare, title: 'Mitigation Plan', body: 'Simple, searchable list of actions grouped by risk, with status, owner and how to verify each one.' },
+  { icon: ClipboardCheck, title: 'Evidence & Risk Review', body: 'Pre-filled by Seidr’s analysis. Confirm or change ratings, evidence, owners and decisions, and attach verification proof.' },
+  { icon: FileCheck, title: 'Compliance', body: 'Proposed mappings between findings and controls, for review. No mapping does not mean compliant.' },
+];
+
+const PDF_SECTIONS = ['Cover page and table of contents', 'Findings summary', 'Strategic decision-making', 'Business-risk details and heat map',
+  'C4 architecture diagram', 'Detailed threat findings', 'Architecture reference', 'Compliance mapping', 'Scope and inputs'];
+
+const PRINCIPLES = [
+  'A threat is not a risk: business risk depends on likelihood and impact in your context. CVSS measures technical severity only.',
+  'Ratings filled in by Seidr are proposals. Add yourself as reviewer to confirm them; accepting or closing a risk needs a confirmed rating.',
+  'Unrated never means low, and a completed task is not a verified fix until proof is recorded for the assessed environment.',
+  'Your edits are never overwritten when Seidr regenerates missing ratings or treatments.',
+  'Approvals are local self-attestations, not an independent audit. Use Administration › Data Management for backups; reports are not backups.',
+];
+
+const Section = ({ number, title, children }: { number: string; title: string; children: React.ReactNode }) => (
+  <section className="bg-card border border-border/50 rounded-3xl p-6 md:p-8 shadow-sm">
+    <h3 className="text-lg font-bold mb-5 flex items-center gap-3">
+      <span className="bg-primary/15 text-primary h-8 w-8 rounded-full flex items-center justify-center text-sm">{number}</span>{title}
+    </h3>
+    {children}
+  </section>
+);
+
+const ItemCard = ({ icon: Icon, title, body }: Item) => (
+  <div className="flex gap-4 rounded-2xl border border-border/50 bg-secondary/10 p-4">
+    <div className="bg-primary/10 text-primary p-2.5 rounded-xl h-fit"><Icon className="h-5 w-5" /></div>
+    <div><h4 className="font-semibold mb-1">{title}</h4><p className="text-sm text-muted-foreground leading-relaxed">{body}</p></div>
+  </div>
+);
+
+export const Instructions = () => (
+  <div className="max-w-5xl mx-auto space-y-6 pb-12">
+    <header className="rounded-3xl border border-border/50 bg-gradient-to-br from-primary/10 to-transparent p-6 md:p-8">
+      <h2 className="text-2xl font-bold flex items-center gap-3"><BookOpen className="h-6 w-6 text-primary" /> Getting started with Seidr</h2>
+      <p className="text-muted-foreground mt-2 max-w-3xl">
+        Seidr builds AI-driven threat models from your system description, diagrams, documents and repositories, then turns the
+        findings into business risks with a clear treatment plan. It uses your GitHub Copilot account; no API keys are needed.
+      </p>
+      <ol className="grid gap-3 md:grid-cols-3 mt-6">
+        {QUICK_START.map(({ step, title, body }) => <li key={step} className="rounded-2xl bg-card border border-border/50 p-4">
+          <span className="text-xs font-bold text-primary">STEP {step}</span>
+          <h4 className="font-semibold mt-1">{title}</h4>
+          <p className="text-sm text-muted-foreground mt-1">{body}</p>
+        </li>)}
+      </ol>
+      <Link to="/models/new" className="inline-flex items-center gap-2 mt-6 bg-primary text-primary-foreground px-4 py-2 rounded-xl text-sm font-semibold hover:bg-primary/90">
+        <PlusCircle className="h-4 w-4" /> Create a threat model
+      </Link>
+    </header>
+
+    <Section number="1" title="Create a threat model">
+      <div className="grid gap-3">{CREATE_STEPS.map(item => <ItemCard key={item.title} {...item} />)}</div>
+    </Section>
+
+    <Section number="2" title="Read the report">
+      <div className="grid gap-3 md:grid-cols-2">{REPORT_TABS.map(item => <ItemCard key={item.title} {...item} />)}</div>
+      <div className="mt-4"><ItemCard icon={RotateCcw} title="Redo Threat Model"
+        body="Starts a new assessment with all original inputs, files and repositories pre-filled, so you can change the method or inputs. The original report stays unchanged." /></div>
+    </Section>
+
+    <Section number="3" title="Export and share">
+      <div className="grid gap-6 md:grid-cols-2">
+        <div>
+          <p className="text-sm text-muted-foreground leading-relaxed">
+            Click <strong>Export Report</strong> to download a PDF, CSV or JSON file. You can translate the report first; identifiers, scores and
+            categories stay unchanged. In the print dialog choose <strong>Save as PDF</strong> and turn off browser headers and footers.
+          </p>
+          <p className="text-sm text-muted-foreground leading-relaxed mt-3 flex gap-2"><Download className="h-4 w-4 mt-0.5 shrink-0 text-primary" />
+            Detailed evidence, coverage and decision checks stay in the app, under Evidence &amp; Risk Review.</p>
+        </div>
+        <div className="rounded-2xl border border-border/50 p-4">
+          <h4 className="font-semibold mb-2 text-sm">The PDF contains</h4>
+          <ol className="text-sm space-y-1">{PDF_SECTIONS.map((name, index) => <li key={name} className="flex gap-3">
+            <span className="text-primary font-semibold tabular-nums w-5">{String(index).padStart(2, '0')}</span>{name}</li>)}</ol>
+        </div>
       </div>
+    </Section>
 
-      {/* Part 1: Creating a New Model */}
-      <section className="bg-card border border-border/50 rounded-3xl p-8 shadow-sm">
-        <h3 className="text-xl font-bold mb-6 border-b border-border/50 pb-4 flex items-center gap-2">
-          <span className="bg-primary/20 text-primary h-8 w-8 rounded-full flex items-center justify-center text-sm">1</span>
-          Creating a New Threat Model
-        </h3>
-        
-        <div className="space-y-6">
-          <div className="flex gap-4">
-            <div className="bg-secondary/50 p-3 rounded-2xl h-fit">
-              <PlusCircle className="h-6 w-6 text-foreground" />
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold mb-1">Start & Name Your Model</h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                Click on <strong>"New Model"</strong> in the sidebar. Begin by giving your system a clear, identifiable name. 
-                If your organization uses SMC (Service Management Code) identifiers, it is highly recommended to include the SMC code in the title (e.g., <em>"Payment Gateway API - SMC-4921"</em>).
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-4">
-            <div className="bg-secondary/50 p-3 rounded-2xl h-fit">
-              <FileText className="h-6 w-6 text-foreground" />
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold mb-1">Add System Description & Documents</h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                In the <strong>System Description</strong> tab, provide a natural language explanation of your architecture, data flows, and trust boundaries. 
-                You can also attach supporting documents (PDF including scanned PDFs, Word, Excel, CSV, Markdown, JSON/YAML, Terraform, or images). Each file is read when you attach it and shows its pages and character count. Every input is then added to the analysis, and long documents are condensed by a digest agent. The report's Inputs Analysed table confirms how each input was used.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-4">
-            <div className="bg-secondary/50 p-3 rounded-2xl h-fit">
-              <ImageIcon className="h-6 w-6 text-foreground" />
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold mb-1">Upload Architecture Diagrams</h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                Switch to the <strong>Diagrams</strong> tab if you have visual architecture representations. You can upload images (PNG, JPG), PDFs, or Visio/draw.io files. 
-                The AI will parse these diagrams to automatically identify components, data flows, and missing trust boundaries.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-4">
-            <div className="bg-secondary/50 p-3 rounded-2xl h-fit">
-              <Github className="h-6 w-6 text-foreground" />
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold mb-1">Link Code Repositories</h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                In the <strong>Repositories</strong> tab, use <strong>Add Repository</strong> to include multiple repositories in one threat model.
-                Sign in on the local server with <code>gh auth login --hostname github.com --web</code>, then use <strong>Check Connection</strong> and <strong>Browse GitHub Repositories</strong> to select public or private repositories available to that account.
-                Credentials stay on the local server; access follows repository permissions and organization SSO (single sign-on) requirements. This GitHub connection is separate from the Copilot AI login.
-                GitHub repositories are scanned for code-level vulnerabilities, dependencies, and configuration risks; other providers supply URL-based context only.
-                Metadata (description, topics, license, languages, latest release) and text documentation (README, security policies, architecture, API docs, and design decisions) are collected separately and added to the architecture and threat-analysis context, even when no code findings are identified.
-                Long sources are condensed, and the report lists each source, exclusions, collection limits, and individual failures. This is static analysis, not DAST (testing a running application).
-              </p>
-              <p className="text-muted-foreground text-sm leading-relaxed mt-2">
-                Optionally add a <strong>Reference URL</strong> (product site, docs, or trust center). A web documentation agent spiders up to
-                25 public pages on that site, keeps the ones relevant to security, privacy, and threat modeling, and adds a cited briefing to the analysis context.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex gap-4">
-            <div className="bg-primary/20 p-3 rounded-2xl h-fit text-primary">
-              <Play className="h-6 w-6 fill-current" />
-            </div>
-            <div>
-              <h4 className="text-lg font-semibold mb-1 text-foreground">Run the Analysis</h4>
-              <p className="text-muted-foreground text-sm leading-relaxed">
-                Once all context is provided, select your preferred threat modeling framework (e.g., STRIDE) and click <strong>"Run Analysis"</strong>. 
-                The AI pipeline will ingest the data, build a C4 architecture graph, identify threats, and map compliance gaps.
-              </p>
-              <p className="text-muted-foreground text-sm leading-relaxed mt-2">
-                Select <strong>Hybrid TM</strong> to combine STRIDE (security), LINDDUN (privacy), and PASTA (business risk).
-                The agent follows the bundled Hybrid protocol using your actual system context. Each finding includes business impact,
-                a mapped control, an attack path, and DREAD (risk scoring) alongside the existing CVSS score.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* Part 2: Understanding the Report */}
-      <section className="bg-card border border-border/50 rounded-3xl p-8 shadow-sm">
-        <h3 className="text-xl font-bold mb-6 border-b border-border/50 pb-4 flex items-center gap-2">
-          <span className="bg-primary/20 text-primary h-8 w-8 rounded-full flex items-center justify-center text-sm">2</span>
-          Navigating the Threat Report
-        </h3>
-        <p className="text-sm text-muted-foreground mb-6">
-          Select <strong>Redo Threat Model</strong> in a completed report to open an editable new assessment with its original inputs, files and methodology prefilled.
-          Change the inputs or framework and run again; the original report stays unchanged. Repository and website context is fetched again.
-          Original inputs and attachments are stored locally with new assessments. Older reports can recover only the text they retained and will warn you to reattach missing originals.
-        </p>
-
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="border border-border/50 rounded-2xl p-5 bg-secondary/10">
-            <ShieldAlert className="h-8 w-8 text-destructive mb-4" />
-            <h4 className="font-bold text-base mb-2">Threat Catalog</h4>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              This tab lists all identified threats ranked by severity (Critical to Low). You can expand each threat to see the specific 
-              exploitation path and the architectural evidence the AI found. You can easily filter by category or severity.
-            </p>
-          </div>
-
-          <div className="border border-border/50 rounded-2xl p-5 bg-secondary/10">
-            <GitMerge className="h-8 w-8 text-blue-500 mb-4" />
-            <h4 className="font-bold text-base mb-2">C4 Architecture Diagram</h4>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              An interactive representation of your system's components and data flows. You can toggle between Context (L1), 
-              Container (L2), and Component (L3) views drawn with standard C4 notation. <strong>Auto Layout</strong> cycles through six
-              non-overlapping arrangements (layered, tiered, radial, organic, grid). Severity-labelled threat arrows and affected data-flow
-              routes open the associated finding details. Select a component or flow to inspect all linked threats, filter by severity,
-              or use Locate to find a target across levels. Unmapped findings remain visible in the explorer. Double-click a node to edit it.
-            </p>
-          </div>
-
-          <div className="border border-border/50 rounded-2xl p-5 bg-secondary/10">
-            <CheckSquare className="h-8 w-8 text-emerald-500 mb-4" />
-            <h4 className="font-bold text-base mb-2">Mitigation Plan &amp; Evidence Review</h4>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              New assessments use structured actions with confirmed owners, dependencies, acceptance tests and retained verification artifacts.
-              A completed task is not verified mitigation: closure needs passing proof for the assessed environment and an owned decision.
-              Accepted risks are recorded separately with rationale, expiry and review triggers. Older mitigation notes remain read-only and unverified.
-            </p>
-          </div>
-
-          <div className="border border-border/50 rounded-2xl p-5 bg-secondary/10">
-            <FileCheck className="h-8 w-8 text-primary mb-4" />
-            <h4 className="font-bold text-base mb-2">Compliance & Business Risk</h4>
-            <p className="text-sm text-muted-foreground leading-relaxed">
-              Shows proposed threat-to-control mappings for review, not certification or proof of failing controls.
-              No mappings does not mean compliant. Business risk uses a separately approved 5-by-5 likelihood/impact matrix;
-              inherent, current and conditional target ratings are distinct. Unknown is Not rated, never Low. CVSS and DREAD remain separate technical measures.
-            </p>
-          </div>
-        </div>
-
-        <div className="mt-8 bg-blue-500/10 border border-blue-500/20 rounded-2xl p-5 flex items-start gap-4">
-          <Info className="h-6 w-6 text-blue-500 flex-shrink-0 mt-0.5" />
-          <div>
-            <h4 className="font-bold text-blue-700 dark:text-blue-400 mb-1">Exporting & Translating Reports</h4>
-            <p className="text-sm text-blue-600/80 dark:text-blue-300/80 leading-relaxed">
-              Use the <strong>"Export Report"</strong> button at the top right of any report to generate a professional PDF, CSV, or JSON file. 
-              The PDF includes a findings summary, a severity-ranked index, the component-level C4 diagram, and full finding details: scores, framework categories, affected components, evidence, exploitation paths, exploitation risk and all mitigation actions. Compliance mappings and input-coverage limitations are included too. Choose <strong>Save as PDF</strong> in the print dialog and disable browser headers/footers for the cleanest layout.
-              You can select a target language (e.g., Spanish, German) before export. Identifiers, scores, framework categories and architecture remain unchanged.
-              Structured evidence/decision records preserve original wording and currently English labels. New JSON exports include a versioned decision register and source manifest, not full source text or original files.
-              Save review drafts before exporting. Missing information in older assessments is explicitly marked rather than invented. Approvals and proof are local self-attestations, not independent verification.
-              The application recommendation is separate from the owner&apos;s Go, Conditional go or Hold; conditional go has pending owned gates, not unconditional launch clearance. Coverage proposals are not examined coverage. Resolve material conflicting claims with located sources and retained proof.
-              Retry missing treatment without overwriting edited plans; cancellation stops pending calls while active calls finish. Incomplete runs retain original inputs for Redo. Human merge/split and lifecycle changes retain prior revisions and invalidate affected decisions; missing reassessment findings are not automatically resolved.
-              Administration &gt; Data Management provides private backup/recovery including original files, sources and history, but no credentials or agent caches. Backups are sensitive, unencrypted, limited to 256 MiB, and restored atomically without overwriting conflicting IDs. Regular PDF/CSV/JSON reports are not backups.
-            </p>
-          </div>
-        </div>
-      </section>
-    </div>
-  );
-};
+    <section className="rounded-3xl border border-amber-500/30 bg-amber-500/5 p-6 md:p-8">
+      <h3 className="text-lg font-bold mb-4 flex items-center gap-2"><Lightbulb className="h-5 w-5 text-amber-500" /> Good to know</h3>
+      <ul className="space-y-2 text-sm text-muted-foreground list-disc pl-5">{PRINCIPLES.map(text => <li key={text}>{text}</li>)}</ul>
+    </section>
+  </div>
+);

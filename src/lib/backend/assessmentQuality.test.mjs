@@ -1,6 +1,6 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { makeEvidenceSource, referenceIssue, rateRisk, unknownRating, unknownRisk, actionIssues, scenarioIdentity, initialCoverage, assessmentSummary, createAssessmentQuality, graphSchema, riskIssues, evidenceAttestationIssues, changeAssessmentScope, resetRiskReview, reviewChangeIssues, primaryEvidenceExcerpts, architectureDefinition, parseThreats } from './assessmentQuality.ts';
+import { makeEvidenceSource, referenceIssue, rateRisk, unknownRating, unknownRisk, actionIssues, scenarioIdentity, initialCoverage, assessmentSummary, createAssessmentQuality, graphSchema, riskIssues, evidenceAttestationIssues, changeAssessmentScope, resetRiskReview, reviewChangeIssues, primaryEvidenceExcerpts, architectureDefinition, parseThreats, applyProposedRating, isProposedRating, parseMitigationProposal } from './assessmentQuality.ts';
 
 test('unknown is never low and 5x5 ratings remain separate from CVSS/DREAD', () => {
   assert.deepEqual(rateRisk(unknownRating()), { band: 'Not rated', score: null });
@@ -202,4 +202,35 @@ test('legacy findings and unexamined inventory are not presented as verified or 
   const coverage = initialCoverage({ components: [{ id: 'API', name: 'API' }], edges: [{ id: 'f1', sourceId: 'API', targetId: 'DB' }] });
   assert.equal(coverage.length, 2);
   assert.ok(coverage.every(row => row.state === 'Not assessed'));
+});
+
+test('Seidr pre-fills risk ratings as proposals that never overwrite a reviewer and cannot support a terminal decision', () => {
+  const action = { description: 'Enforce object scope', proposedOwner: 'API team', priority: 'High', milestone: 'Before launch', dependencies: [],
+    requirements: [], acceptanceTest: 'Cross-tenant read returns 403', expectedArtifact: 'Test log', incompleteRisk: 'Data exposure' };
+  const proposal = parseMitigationProposal({ narrative: 'Scope checks', actions: [action], risk: {
+    current: { likelihood: '4', impact: 4, rationale: 'Public API, any tenant user.' },
+    target: { likelihood: 5, impact: 5, rationale: 'Invalid: higher than current.' } } });
+  assert.equal(parseMitigationProposal({ narrative: 'Scope checks', actions: [action], risk: { current: { likelihood: 9 } } }).risk, undefined);
+
+  const risk = unknownRisk({ id: 'R1', category: 'STRIDE', severity: 'Low' });
+  assert.equal(applyProposedRating(risk, proposal.risk, true), true);
+  assert.deepEqual([rateRisk(risk.current), rateRisk(risk.inherent).score, rateRisk(risk.target).score, risk.disposition],
+    [{ score: 16, band: 'High' }, 16, null, 'Blocker']);
+  assert.ok(isProposedRating(risk.current));
+  const quality = { conflicts: [], sourceIds: [], rubric: { approvedBy: 'CISO', approvedAt: '2026-01-01' } };
+  assert.match(riskIssues(risk, quality, []).join(' '), /proposed by Seidr/);
+  risk.disposition = 'Accepted risk';
+  assert.match(riskIssues(risk, quality, []).join(' '), /terminal decision requires a reviewed current risk rating/);
+
+  risk.current = { likelihood: 2, impact: 2, rationale: 'Reviewed.', reviewer: 'Alice' };
+  assert.equal(applyProposedRating(risk, proposal.risk), false);
+  assert.equal(risk.current.reviewer, 'Alice');
+  assert.doesNotMatch(riskIssues(risk, quality, []).join(' '), /proposed by Seidr|terminal decision requires a reviewed/);
+
+  const partial = unknownRisk({ id: 'R2', category: 'STRIDE', severity: 'Low' });
+  partial.inherent = { likelihood: 3, impact: null, rationale: 'User draft.', reviewer: '' };
+  partial.target = { likelihood: 1, impact: 1, rationale: 'User target.', reviewer: 'Bob' };
+  assert.equal(applyProposedRating(partial, proposal.risk), true);
+  assert.ok(isProposedRating(partial.current));
+  assert.deepEqual([partial.inherent.rationale, partial.target.reviewer], ['User draft.', 'Bob']);
 });

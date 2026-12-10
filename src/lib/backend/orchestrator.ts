@@ -9,7 +9,7 @@ import { analyseRepositories, getRepositoryUrls } from './repositoryInputs';
 import { db, type ThreatModel } from '../db';
 import type { AnalysisResult, DescriptionSummary, WebIntelligence } from './types';
 import { snapshotModelInputs, type AnalysisPayload } from './modelInputs';
-import { createAssessmentQuality, makeEvidenceSource, parseThreats, primaryEvidenceExcerpts, qualitySchema, registeredRequirementIds, type EvidenceSource } from './assessmentQuality';
+import { applyProposedRating, createAssessmentQuality, makeEvidenceSource, parseThreats, primaryEvidenceExcerpts, qualitySchema, registeredRequirementIds, type EvidenceSource } from './assessmentQuality';
 import { buildReviewInventory } from './assessmentAnalysis';
 
 export type { AnalysisPayload, AnalysisDiagram } from './modelInputs';
@@ -329,6 +329,7 @@ export const startAnalysisPipeline = async (payload: AnalysisPayload, progress: 
           verification: { result: 'Not run', artifactSourceIds: [], reviewer: '', at: '', environment: '' },
         }));
         risk.treatmentState = 'Generated';
+        applyProposedRating(risk, strategy.risk, true);
       } catch (error) {
         const issue = `Action generation failed for ${threat.id}: ${getErrorMessage(error)}. Retry or record treatment before a decision.`;
         console.warn(issue, error);

@@ -3,14 +3,15 @@
 import React, { useState } from 'react';
 import { flushSync } from 'react-dom';
 import { Link, useParams } from 'react-router-dom';
-import { ShieldAlert, GitMerge, CheckSquare, FileCheck, Download, Share2, Sparkles, Loader2, X, LayoutDashboard, RotateCcw } from 'lucide-react';
+import { ShieldAlert, GitMerge, CheckSquare, FileCheck, Download, Share2, Sparkles, Loader2, X, LayoutDashboard, RotateCcw, Grid3X3 } from 'lucide-react';
 import { toast } from 'sonner';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db } from '@/lib/db';
 
 import { ThreatCatalogTab } from '@/components/report/ThreatCatalogTab';
 import { C4ArchitectureTab } from '@/components/report/C4ArchitectureTab';
-import { MitigationsTab } from '@/components/report/MitigationsTab';
+import { MitigationPlan, MitigationsTab } from '@/components/report/MitigationsTab';
+import { RiskMapTab } from '@/components/report/RiskMapTab';
 import { ComplianceTab } from '@/components/report/ComplianceTab';
 import { FindingsTab } from '@/components/report/FindingsTab';
 import { CopilotSidebar } from '@/components/report/CopilotSidebar';
@@ -28,6 +29,7 @@ export const Report = () => {
   const [activeTab, setActiveTab] = useState('findings');
   const [isCopilotOpen, setIsCopilotOpen] = useState(false);
   const [selectedThreatId, setSelectedThreatId] = useState<string | null>(null);
+  const [selectedRiskId, setSelectedRiskId] = useState<string | null>(null);
   const reviewDirty = React.useRef(false);
   const handleReviewDirty = React.useCallback((dirty: boolean) => { reviewDirty.current = dirty; }, []);
   const changeTab = (tab: string) => {
@@ -38,6 +40,10 @@ export const Report = () => {
     setSelectedThreatId(threatId);
     setActiveTab('threats');
   }, []);
+  const openRiskReview = (riskId: string) => {
+    setSelectedRiskId(riskId);
+    changeTab('review');
+  };
   
   // Export Modal State
   const [isExportModalOpen, setIsExportModalOpen] = useState(false);
@@ -83,7 +89,7 @@ export const Report = () => {
   const formattedDate = new Date(modelData.date).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
 
   const exportFormats = [
-    { id: 'pdf', label: 'Complete PDF Report (Summary, C4 & Findings)' },
+    { id: 'pdf', label: 'Complete PDF Report (Summary, Risks, C4 & Findings)' },
     { id: 'csv', label: 'CSV (Complete Findings)' },
     { id: 'json', label: modelData.quality ? 'JSON (Versioned Evidence & Decision Record)' : 'JSON (Legacy / Unverified Data)' }
   ];
@@ -206,24 +212,26 @@ export const Report = () => {
 
         <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-none shrink-0">
           <TabButton active={activeTab === 'findings'} onClick={() => changeTab('findings')} icon={LayoutDashboard} label="Findings" />
+          <TabButton active={activeTab === 'risks'} onClick={() => changeTab('risks')} icon={Grid3X3} label="Risk map" />
           <TabButton active={activeTab === 'threats'} onClick={() => changeTab('threats')} icon={ShieldAlert} label="Threat Catalog" />
           <TabButton active={activeTab === 'c4'} onClick={() => changeTab('c4')} icon={GitMerge} label="C4 Architecture" />
           <TabButton active={activeTab === 'mitigations'} onClick={() => changeTab('mitigations')} icon={CheckSquare} label="Mitigation Plan" />
-          <TabButton active={activeTab === 'compliance'} onClick={() => changeTab('compliance')} icon={FileCheck} label="Compliance" />
           {modelData.quality && <TabButton active={activeTab === 'review'} onClick={() => changeTab('review')} icon={FileCheck} label="Evidence & Risk Review" />}
+          <TabButton active={activeTab === 'compliance'} onClick={() => changeTab('compliance')} icon={FileCheck} label="Compliance" />
         </div>
 
         <div className="bg-card border border-border/50 rounded-3xl shadow-sm flex-1 mt-4 overflow-hidden flex">
           <div className="flex-1 flex flex-col min-w-0">
             {activeTab === 'findings' && <FindingsTab threats={modelData.threats} model={modelData} onThreatSelect={handleThreatSelect} />}
+            {activeTab === 'risks' && <RiskMapTab model={modelData} onReview={openRiskReview} onThreatSelect={handleThreatSelect} />}
             {activeTab === 'threats' && <ThreatCatalogTab threats={reportFindings(modelData).map(finding => finding.threat)} framework={modelData.framework} selectedThreatId={selectedThreatId}
-              onReview={modelData.quality ? threatId => { setSelectedThreatId(threatId); setActiveTab('review'); } : undefined} />}
+              onReview={modelData.quality ? openRiskReview : undefined} />}
             {activeTab === 'c4' && <C4ArchitectureTab srg={modelData.srg} modelId={modelData.id} threats={modelData.threats} onThreatSelect={handleThreatSelect} />}
             {activeTab === 'mitigations' && (modelData.quality
-              ? <AssessmentReview model={modelData} initialRiskId={selectedThreatId} onDirtyChange={handleReviewDirty} />
+              ? <MitigationPlan model={modelData} onReview={openRiskReview} />
               : <MitigationsTab threats={modelData.threats} modelId={modelData.id} />)}
             {activeTab === 'compliance' && <ComplianceTab gaps={modelData.complianceGaps} />}
-            {activeTab === 'review' && modelData.quality && <AssessmentReview model={modelData} initialRiskId={selectedThreatId} onDirtyChange={handleReviewDirty} />}
+            {activeTab === 'review' && modelData.quality && <AssessmentReview model={modelData} initialRiskId={selectedRiskId} onDirtyChange={handleReviewDirty} />}
           </div>
 
           <CopilotSidebar 

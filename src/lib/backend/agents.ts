@@ -10,7 +10,7 @@ import { prepareRepositorySources } from './repositoryInputs';
 import hybridMethodText from './hybrid-method.md?raw';
 import { buildThreatModelPrompt } from './threatModelPrompt';
 import { mergeReportTranslation, reportTranslationPayload, type ExportReport } from '../reportExport';
-import { assessmentExportSchema, graphSchema, parseMitigationProposal, parseThreats } from './assessmentQuality';
+import { IMPACT_LEVELS, LIKELIHOOD_LEVELS, assessmentExportSchema, graphSchema, parseMitigationProposal, parseThreats } from './assessmentQuality';
 import { parseAssessmentAnalysis } from './assessmentAnalysis';
 import type { AssessmentQuality, EvidenceSource } from './assessmentQuality';
 
@@ -197,15 +197,20 @@ export const agentThreatModeling = async (srg: SystemRepresentationGraph, framew
  */
 export const agentMitigationStrategist = async (threat: Threat, systemContext: string, requirementIds: readonly string[] = []) => {
   const validate = (value: unknown) => parseMitigationProposal(value, requirementIds);
-  const hash = await hashInput(`structured-mitigation-v2_${JSON.stringify(threat)}_${JSON.stringify(requirementIds)}_${systemContext}`);
+  const hash = await hashInput(`structured-mitigation-v3_${JSON.stringify(threat)}_${JSON.stringify(requirementIds)}_${systemContext}`);
   const cached = await getCachedResult<unknown>('mitigationStrategy', hash);
   if (cached) return validate(cached);
   const systemPrompt = `You are an application security engineer proposing actionable, testable risk treatment.
 Use only the supplied architecture and evidence; do not invent technology, implemented controls, teams, compliance mappings or successful verification.
 Proposed owners are role suggestions, not confirmed assignments. Include cross-team/external dependencies and explicit unknowns.
 Every recommendation needs a concrete pass/fail test and expected evidence artifact. High/Critical blockers need a before-launch gate.
+Also propose the business risk rating for this scenario on a 1-5 scale each (a threat alone is not risk; CVSS is technical severity, not business risk):
+Likelihood: ${LIKELIHOOD_LEVELS.map((level, index) => `${index + 1}=${level}`).join('; ')}.
+Impact: ${IMPACT_LEVELS.map((level, index) => `${index + 1}=${level}`).join('; ')}.
+"current" is the risk today: proposed, planned or unverified controls must NOT lower it. "target" is the conditional risk once every proposed action is verified, never higher than current.
+Each rationale must cite the concrete prerequisites, exposure, affected assets/people and business consequence from the supplied context; state key uncertainties instead of guessing.
 Return only JSON:
-{"narrative":"Technical mitigation explanation","actions":[{"description":"Concrete control or decision","proposedOwner":"Suggested accountable role, not a confirmed person","priority":"Before launch | High | Normal","milestone":"Specific implementation/decision gate","dependencies":["Dependency or required decision"],"requirements":["Requirement IDs only when supplied"],"acceptanceTest":"Reproducible pass/fail test including negative/failure cases","expectedArtifact":"Test/control evidence to retain","incompleteRisk":"Risk remaining if the action is incomplete"}]}`;
+{"narrative":"Technical mitigation explanation","actions":[{"description":"Concrete control or decision","proposedOwner":"Suggested accountable role, not a confirmed person","priority":"Before launch | High | Normal","milestone":"Specific implementation/decision gate","dependencies":["Dependency or required decision"],"requirements":["Requirement IDs only when supplied"],"acceptanceTest":"Reproducible pass/fail test including negative/failure cases","expectedArtifact":"Test/control evidence to retain","incompleteRisk":"Risk remaining if the action is incomplete"}],"risk":{"current":{"likelihood":1,"impact":1,"rationale":"Why this likelihood and impact apply today"},"target":{"likelihood":1,"impact":1,"rationale":"Why risk falls once the actions are verified"}}}`;
   const result = await validatedResponse(systemPrompt, `Finding:\n${JSON.stringify(threat)}\n\nContext:\n${systemContext}`, validate);
   await setCachedResult('mitigationStrategy', hash, result);
   return result;
@@ -270,7 +275,7 @@ Return ONLY a valid JSON array of objects with this EXACT structure:
  */
 export const agentTranslateReport = async (modelData: ExportReport, targetLanguage: string): Promise<ExportReport> => {
   const payload = reportTranslationPayload(modelData);
-  const hash = await hashInput(`translate-report-v2_${JSON.stringify(modelData)}_${targetLanguage}`);
+  const hash = await hashInput(`translate-report-v4_${JSON.stringify(modelData)}_${targetLanguage}`);
   const cached = await getCachedResult<ExportReport>('translation', hash);
   if (cached) return cached;
 

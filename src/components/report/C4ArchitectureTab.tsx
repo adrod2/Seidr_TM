@@ -20,7 +20,6 @@ import {
 } from '@xyflow/react';
 import { Plus, Save, X, LayoutTemplate, ShieldAlert, Focus, ListFilter } from 'lucide-react';
 import { C4Node, C4BoundaryNode, C4Edge, C4ThreatNode, C4_NODE_WIDTH, C4_PALETTE, paletteFor, type C4NodeData, type C4EdgeData } from './C4Node';
-import { ArchifyC4View } from './ArchifyC4View';
 import { saveAssessmentArchitecture } from '@/lib/backend/assessmentStore';
 import { toast } from 'sonner';
 import { LAYOUT_MODES, computeLayout, Positions } from '@/lib/c4Layout';
@@ -60,7 +59,7 @@ const withPositions = (srg: SystemRepresentationGraph, level: C4Level, positions
 
 const sizeOf = (node: Node) => ({
   width: node.measured?.width ?? (node.type === 'c4Threat' ? 220 : estimateSize(String(node.data?.c4Type)).width),
-  height: node.measured?.height ?? (node.type === 'c4Threat' ? 124 : estimateSize(String(node.data?.c4Type)).height),
+  height: node.measured?.height ?? (node.type === 'c4Threat' ? 96 : estimateSize(String(node.data?.c4Type)).height),
 });
 
 const boxOf = (node: Node): DiagramBox => ({ ...node.position, ...sizeOf(node) });
@@ -113,7 +112,6 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
   const [pendingFit, setPendingFit] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [showThreats, setShowThreats] = useState(true);
-  const [renderer, setRenderer] = useState<'editable' | 'archify'>('editable');
   const [showInspector, setShowInspector] = useState(true);
   const [severity, setSeverity] = useState('All severities');
   const [inspected, setInspected] = useState<InspectedTarget>(null);
@@ -333,13 +331,13 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
         id: `__threat:${index}:${mapping.threat.id}`, type: 'c4Threat',
         position: positions[index], data: { threat: mapping.threat, onOpen: openThreat },
         draggable: false, connectable: false, selectable: false,
-        ariaLabel: `Threat ${mapping.threat.id}: ${mapping.threat.title}`,
+        ariaLabel: `Threat: ${mapping.threat.title}`,
       })),
       edges: mapped.flatMap((mapping, index) => mapping.componentIds.filter(id => ids.has(id)).map((target): Edge => ({
         id: `__threat:${index}:${mapping.threat.id}:${target}`,
         source: `__threat:${index}:${mapping.threat.id}`, target,
         type: 'c4Edge', zIndex: 2, data: { annotation: true, threats: [mapping.threat], onOpen: openThreat },
-        focusable: true, ariaLabel: `Open threat ${mapping.threat.id} affecting ${target}`,
+        focusable: true, ariaLabel: `Open threat ${mapping.threat.title} affecting ${target}`,
         markerEnd: { type: MarkerType.ArrowClosed, color: threatColor([mapping.threat]), width: 18, height: 18 },
       }))),
     };
@@ -399,13 +397,6 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
     <div className="flex-1 relative bg-secondary/10 h-full min-h-[560px] flex flex-col min-w-0">
       <div className="p-3 border-b border-border/50 flex flex-wrap gap-2 justify-between items-center bg-card/80">
         <div className="flex gap-2 pointer-events-auto">
-          <div className="flex items-center gap-1 rounded-xl border border-border/50 bg-card p-1" role="group" aria-label="C4 diagram renderer">
-            {(['editable', 'archify'] as const).map(value => <button key={value} type="button"
-              aria-pressed={renderer === value} onClick={() => { setRenderer(value); setSelectedNodeId(null); }}
-              className={`px-3 py-2 rounded-lg text-sm font-medium ${renderer === value ? 'bg-primary text-primary-foreground' : 'text-muted-foreground hover:bg-secondary'}`}>
-              {value === 'editable' ? 'Editable C4' : 'Archify C4'}
-            </button>)}
-          </div>
           <div className="flex gap-1 bg-card/80 backdrop-blur-md p-1.5 rounded-2xl border border-border/50 shadow-sm">
             {(['L1', 'L2', 'L3'] as C4Level[]).map((level) => (
               <button
@@ -425,7 +416,6 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
           <button
             onClick={handleAutoLayout}
             disabled={isLayingOut}
-            style={{ display: renderer === 'archify' ? 'none' : undefined }}
             title={`Current: ${currentLayoutLabel}. Click to cycle arrangements.`}
             className="bg-card border border-border/50 text-foreground px-4 py-2 rounded-xl text-sm font-medium hover:bg-secondary transition-colors shadow-sm flex items-center gap-2 disabled:opacity-60"
           >
@@ -434,8 +424,7 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
           </button>
             <button
               onClick={handleAddNode}
-              style={{ display: renderer === 'archify' ? 'none' : undefined }}
-              className="bg-card border border-border/50 text-foreground px-4 py-2 rounded-xl text-sm font-medium hover:bg-secondary transition-colors shadow-sm flex items-center gap-2"
+                className="bg-card border border-border/50 text-foreground px-4 py-2 rounded-xl text-sm font-medium hover:bg-secondary transition-colors shadow-sm flex items-center gap-2"
             >
               <Plus className="h-4 w-4" /> Add Element
             </button>
@@ -459,10 +448,6 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
         </button>
         <span className="text-muted-foreground ml-auto">Select a component or flow to inspect. Select a threat arrow to open its finding.</span>
       </div>
-      {renderer === 'archify' && <p className="px-4 py-2 text-xs text-muted-foreground border-b border-border/50">
-        Archify preview runs locally. Select a numbered threat flag to inspect linked findings, or a threat card/arrow to open one.
-        {' '}Switch to Editable C4 to change the architecture; unsaved edits are preserved.
-      </p>}
 
       {selectedNodeId && (
         <div className="absolute top-20 right-4 z-20 w-80 bg-card border border-border/50 rounded-3xl shadow-xl p-5 pointer-events-auto">
@@ -499,12 +484,7 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
 
       <div className="flex flex-1 min-h-0 overflow-hidden">
         <div className="flex-1 min-w-0 relative">
-        {renderer === 'archify' && <div className="absolute inset-0 z-10 flex">
-          <ArchifyC4View srg={draftSrg} level={activeLevel} mappings={filteredMappings}
-            showThreats={showThreats} onThreatSelect={openThreat} onInspect={inspect} />
-        </div>}
-        <div className={`absolute inset-0 ${renderer === 'archify' ? 'invisible pointer-events-none' : ''}`}
-          inert={renderer === 'archify'} aria-hidden={renderer === 'archify'}>
+        <div className="absolute inset-0">
         <ReactFlow
           colorMode={document.documentElement.classList.contains('dark') ? 'dark' : 'light'}
           nodes={renderedNodes}
@@ -562,8 +542,8 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
                 const outsideLevel = !targets.componentIds.length && !targets.flowIds.length;
                 return (
                   <article key={`${mapping.threat.id}:${index}`} className="border border-border/70 rounded-xl p-3 text-xs">
-                    <div className="flex items-start justify-between gap-2 mb-2"><span className="font-mono break-all">{mapping.threat.id}</span>
-                      <span className="font-bold" style={{ color: THREAT_COLORS[mapping.threat.severity] || THREAT_COLORS.Unrated }}>{mapping.threat.severity || 'Unrated'}</span></div>
+                    <div className="mb-2"><span className="font-bold" style={{ color: THREAT_COLORS[mapping.threat.severity] || THREAT_COLORS.Unrated }}>
+                      {mapping.threat.severity || 'Unrated'}{Number.isFinite(mapping.threat.cvssScore) ? ` · ${mapping.threat.cvssScore}` : ''}</span></div>
                     <button type="button" className="text-left font-semibold hover:text-primary underline-offset-2 hover:underline"
                       onClick={() => openThreat(mapping.threat.id)}>{mapping.threat.title}</button>
                     <p className="mt-2 text-muted-foreground break-words">
@@ -574,7 +554,7 @@ const C4ArchitectureContent = ({ srg, modelId, threats = EMPTY_THREATS, onThreat
                     {outsideLevel && (!!mapping.componentIds.length || !!mapping.flowIds.length) && <p className="mt-2 text-muted-foreground">Targets outside this diagram level.</p>}
                     <div className="flex gap-3 mt-3">
                       <button type="button" className="text-primary font-medium flex items-center gap-1" onClick={() => openThreat(mapping.threat.id)}><ShieldAlert className="h-3 w-3" /> Open finding</button>
-                      {renderer === 'editable' && (!!mapping.componentIds.length || !!mapping.flowIds.length) && <button type="button" className="text-muted-foreground flex items-center gap-1" onClick={() => focusThreat(mapping)}><Focus className="h-3 w-3" /> Locate</button>}
+                      {(!!mapping.componentIds.length || !!mapping.flowIds.length) && <button type="button" className="text-muted-foreground flex items-center gap-1" onClick={() => focusThreat(mapping)}><Focus className="h-3 w-3" /> Locate</button>}
                     </div>
                   </article>
                 );

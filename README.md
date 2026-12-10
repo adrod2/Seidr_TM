@@ -14,16 +14,18 @@ By taking natural language descriptions, system diagrams, and repository URLs, S
 - **Full Supporting-Document Analysis**: Attachments are parsed in the browser: PDF (pdf.js, with vision OCR for scanned pages), Word (.docx via mammoth, best-effort .doc), Excel/ODS (SheetJS, every sheet), images (OCR), and text formats (CSV, Markdown, JSON/YAML, Terraform, logs, etc.). Every input (description, diagrams, documents, website briefing, repository analysis, knowledge base) is sanitised on its own and added to the threat agent's context as a labelled section with a fair size budget. Long documents are condensed by a Document Digest agent, so no single input can crowd out the rest. A suspicious input is excluded instead of aborting the run. The report's **Inputs Analysed** table shows the status of each input and how many characters were used.
 - **Reference URL Spider**: Optionally provide a public URL; a server-side crawler fetches up to 25 same-site pages (depth 2, 60 s budget, robots.txt honoured, `security.txt`/security/privacy/trust pages seeded) and a Web Documentation agent turns the security, privacy, and architecture content into a cited briefing appended to the analysis context. Private, loopback, and link-local addresses are blocked on every DNS resolution and redirect (SSRF protection), and crawled pages pass the PII and prompt-injection gates.
 - **System Description Summary**: The Assessment Scope & Knowledge Base card summarises the textual system description used for the analysis, with key security highlights.
-- **Switchable C4 Threat Maps**: Use **Editable C4 / Archify C4** in C4 Architecture to switch between the existing editable Level 1/2/3 graph and the real [Archify](https://github.com/tt-a1i/archify) architecture renderer. Both use the same draft architecture, level, severity filter and threat explorer; switching retains unsaved edits. Archify's numbered flags inspect all findings on a component or data flow; threat cards and dashed arrows open the exact finding. Flow-only threats point to the actual flow, not a guessed endpoint. Unmapped findings remain visible in the explorer. Archify is a read-only preview; edit/save using the existing controls. The pinned, licensed renderer runs through the local Node service without Copilot inference or remote diagram hosting. The viewer is isolated from browser storage and network access. Rendering errors are explicit, with retry and the editable view still available. Restart `pnpm copilot:server` after upgrading to add the renderer endpoint. Static PDF diagrams are unchanged.
+- **Interactive C4 Threat Map**: The editable Level 1/2/3 C4 graph in **C4 Architecture** shows each finding as a red callout (severity, CVSS score and name) with a dashed arrow to the affected component. Click a callout or arrow to open the finding; use the severity filter and the **Threat explorer** side panel to browse, locate and open findings. Flow-only threats point to the actual data flow, and unmapped findings stay visible in the explorer.
 - **Intelligent Threat Catalog**: Identifies vulnerabilities, assigns CVSS scores, and explains exploitation paths based on the provided architecture.
 - **Threat Modeling Methods**: Choose STRIDE, PASTA or Hybrid TM. See [Threat modeling methods](#threat-modeling-methods) for a brief guide.
+- **Risk Map**: A dedicated report tab correlates findings into business risks and shows them on a likelihood × impact heat map. Below the map, each risk explains its rating rationale, scenario (actor, preconditions, event, asset, business consequence), linked findings and a treatment plan that combines tracked actions with the linked threats' suggested mitigations. Click a cell to filter; unrated risks are listed separately.
+- **Simple Mitigation Plan**: A searchable action list grouped by risk, showing status, priority and owner, with acceptance tests and expected evidence one click away. **Review and edit** opens the full Evidence & Risk Review.
 - **Evidence & Risk Review**: Review canonical scenarios, exact source quotes/lines, confidence, confirmed ownership, controls and complete treatment actions. Each action records dependencies, an acceptance test, expected evidence and remaining risk. Closure requires passing retained verification for the assessed environment; acceptance is a separate, owned, expiring decision, never mitigation. Original observations and exact-scenario merge reasons remain in the register. Unverified scenarios receive an explicit verification request.
-- **Separate Business and Technical Risk**: New assessments start **Review required**, with unrated business risk. An owner-approved, versioned 5-by-5 likelihood/impact rubric uses Low 1-5, Medium 6-11, High 12-19 and Critical 20-25. Unknown is never low; inherent, current and conditional target ratings remain separate. CVSS and DREAD never feed this matrix. Historical scores and old mitigation notes remain explicitly unverified.
-- **Proposed Compliance Mappings**: AI-suggested relationships to required controls (for example NIST SP 800-53) need human review. Organizational business risks and obligations are supplied to analysis independently of policies. Empty mappings do not establish compliance; no control totals or completed integrations are invented.
+- **Separate Business and Technical Risk**: Seidr's analysis proposes each risk's inherent, current and target rating (likelihood × business impact, each 1–5) with a rationale, so the review starts populated. Proposals are labelled and must be confirmed by a named reviewer before a risk can be accepted or closed; your edits are never overwritten when missing ratings are regenerated. Bands: Low 1–5, Medium 6–11, High 12–19, Critical 20–25. Unknown is never low. CVSS and DREAD measure technical severity and never feed this matrix.
+- **Proposed Compliance Mappings**: AI-suggested relationships to required controls (for example NIST SP 800-53) need human review. Organizational business risks and obligations are supplied to analysis independently of policies. Empty mappings do not establish compliance; no control totals or completed integrations are invented. The Compliance tab is the last report tab.
 - **AI Security Copilot**: Context-aware chat sidebar to interrogate the threat model, draft Jira tickets, or ask for specific mitigation code snippets.
 - **Global Knowledge Base (RAG)**: Upload organizational policies and standards in the Admin dashboard to inform the AI's compliance and threat evaluations.
 - **Multilingual Exports**: Translate technical report narrative into Spanish, German, French and other supported languages. Decision records, exact evidence, owner names and identifiers remain unchanged; the structured quality appendix currently retains its English labels and source wording.
-- **Complete, Prioritized Reports**: PDF exports include an executive findings summary, a linked severity-ranked index, a landscape component-level C4 diagram with full component/relationship registers, detailed finding pages, compliance mappings and input coverage. Each finding retains its ID/title, methodology/category, affected component names/IDs, severity, CVSS estimate, evidence, attack path, exploitation-risk assessment, all mitigation actions and treatment status/justification. Hybrid findings also display structured DREAD dimensions and their independently calculated mean; legacy DREAD text remains in the attack path. CVSS measures severity, not exploitation probability. Missing legacy evidence, risk assessments or component detail are explicitly marked, never invented. CSV includes the complete ranked finding fields; JSON preserves the report data. PDF generation waits for the diagram and fonts before opening the browser's **Save as PDF** dialog; disable browser headers/footers for the cleanest result. Translation preserves canonical identifiers, scores, categories, severities and architecture so prioritization and coverage remain intact.
+- **Professional PDF Reports**: A cover page with a linked table of contents, then: findings summary, strategic decision-making (decision status, priority risks, owner decision), business-risk details with a colored heat map and per-risk treatment tables, the component-level C4 diagram, and detailed threat findings in severity order (evidence, exploitation path and risk, DREAD, mitigations, business-risk rating and open verification questions). Architecture reference, compliance mapping and input scope follow. Coverage/reconciliation records and application decision-impact checks stay in the app. CSV includes the complete ranked finding fields; JSON preserves the report data. Choose **Save as PDF** and disable browser headers/footers for the cleanest result.
 
 Context budgets account for section headings, source labels, and truncation markers; **Inputs Analysed** counts only source characters retained, not those labels or markers. Document-digest requests share a limit of three simultaneous calls across documents, and each upload batch processes at most three files at once. Image-analysis cache keys hash the complete image (plus the source label for OCR), preventing different images with similar file headers from sharing results.
 
@@ -82,7 +84,7 @@ Seidr is designed with a **local-first** approach for sensitive architecture dat
 - **Frontend Framework**: React 19, TypeScript, Vite
 - **Styling**: Tailwind CSS, `shadcn/ui` components
 - **State & Local Storage**: Dexie.js (IndexedDB)
-- **Diagrams & Graphs**: `@xyflow/react` (React Flow), locally bundled Archify architecture renderer (upstream licenses, notices and pinned source in `vendor/archify`)
+- **Diagrams & Graphs**: `@xyflow/react` (React Flow)
 - **Data Visualization**: Recharts
 - **Icons**: Lucide React
 - **Backend / Cache**: Local Node.js service and IndexedDB agent-result cache
@@ -95,7 +97,7 @@ Seidr is designed with a **local-first** approach for sensitive architecture dat
 Seidr has two parts that run side by side on your computer:
 
 - **Frontend** (the web app you use in the browser), served by Vite on `http://127.0.0.1:8080`.
-- **Local Copilot service** (a small Node.js bridge, i.e. a helper server), on `http://127.0.0.1:3001`. It talks to GitHub Copilot, GitHub repositories, the URL spider and the Archify diagram renderer on your behalf.
+- **Local Copilot service** (a small Node.js bridge, i.e. a helper server), on `http://127.0.0.1:3001`. It talks to GitHub Copilot, GitHub repositories, and the URL spider on your behalf.
 
 ### Quick start
 
@@ -177,7 +179,7 @@ pnpm copilot:server   # local Copilot service on 127.0.0.1:3001
 pnpm dev              # web app on 127.0.0.1:8080
 ```
 
-Vite proxies (forwards) `/api/copilot`, `/api/crawl`, `/api/github` and `/api/archify` to the local service. Both listen on loopback only (your own machine); do not expose this single-user bridge as a public or multi-user API.
+Vite proxies (forwards) `/api/copilot`, `/api/crawl` and `/api/github` to the local service. Both listen on loopback only (your own machine); do not expose this single-user bridge as a public or multi-user API.
 
 ### Optional in-app configuration
 
@@ -194,7 +196,8 @@ Existing provider settings are preserved on upgrade. Agent caches are separated 
 1. Click **New Model** in the sidebar and name your system.
 2. Add a description and any of: reference URL (**Scan Now** previews what the spider found), architecture diagrams (PNG/JPG), context files and GitHub repositories (several allowed).
 3. Choose a methodology (e.g. STRIDE or Hybrid TM) and click **Run Analysis**.
-4. Review findings, the C4 diagram (**Editable C4** or **Archify C4** with clickable threat flags) and download the report. Use **Redo Threat Model** to rerun with the same inputs.
+4. Review findings and the interactive C4 diagram. Use **Risk map** to see recorded business risks by likelihood and impact, with linked observations, rating rationale and suggested treatments. Unrated scenarios stay outside the heatmap; threat severity is not a business-risk score.
+5. Use **Mitigation Plan** for the action list and **Evidence & Risk Review** to edit plans and record proof. The PDF opens with a table of contents, then findings, strategic decisions and business-risk details, the C4 diagram and detailed threat findings. Use **Redo Threat Model** to rerun with the same inputs.
 
 ### Threat modeling methods
 
@@ -229,7 +232,6 @@ A static-only deployment (including the existing Vercel configuration) cannot ru
 ```bash
 pnpm test           # Bridges, crawler, C4, ingestion, redo, quality contracts and exports
 pnpm test:copilot   # Copilot bridge and URL crawler only
-pnpm test:archify   # Local Archify renderer, threat mappings and request boundaries
 ```
 
 The crawler tests run against a local test server. The Copilot tests use a fake SDK client; they cover authentication failures, model selection, vision attachments, structured and text outputs, parallel mitigations, tool restrictions, and browser transport errors without spending Copilot quota.

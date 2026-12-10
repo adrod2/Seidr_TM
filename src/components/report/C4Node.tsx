@@ -143,15 +143,15 @@ export const C4ThreatNode = memo(({ data }: NodeProps) => {
   const { threat, onOpen } = data as C4ThreatData;
   const color = THREAT_COLORS[threat.severity] || THREAT_COLORS.Unrated;
   return (
-    <div className="relative w-[220px] h-[124px]">
+    <div className="relative w-[220px] h-[96px]">
       <button type="button" className="nodrag nopan w-full h-full rounded-xl border-l-4 bg-card p-3 text-left shadow-md border border-border focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
         style={{ borderLeftColor: color }} onClick={() => onOpen(threat.id)}
-        aria-label={`Open threat ${threat.id}: ${threat.title}`}>
+        aria-label={`Open threat: ${threat.title}`}>
         <span className="flex items-center justify-between gap-2 text-[10px] font-bold" style={{ color }}>
-          <span className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5" /> {threat.severity || 'Unrated'}</span>
+          <span className="flex items-center gap-1"><ShieldAlert className="h-3.5 w-3.5" /> {threat.severity || 'Unrated'}
+            {Number.isFinite(threat.cvssScore) ? ` · ${threat.cvssScore}` : ''}</span>
           <ArrowUpRight className="h-3.5 w-3.5" />
         </span>
-        <span className="block mt-1 text-[10px] font-mono text-muted-foreground truncate" title={threat.id}>{threat.id}</span>
         <span className="block mt-1 text-xs font-semibold text-foreground line-clamp-2" title={threat.title}>{threat.title}</span>
       </button>
       <Handles />
@@ -182,20 +182,21 @@ export const C4Edge = memo(({ id, sourceX, sourceY, targetX, targetY, sourcePosi
         stroke: selected ? '#f59e0b' : color, strokeWidth: d.threats?.length ? 2.5 : 1.5,
         strokeDasharray: d.annotation ? '6 4' : undefined,
       }} />
-      {(d.label || d.protocol || !!d.threats?.length) && (
+      {(d.label || d.protocol || (!d.annotation && !!d.threats?.length)) && (
         <EdgeLabelRenderer>
           <div className="nodrag nopan nowheel absolute pointer-events-auto bg-card/95 border border-border/60 rounded-md px-2 py-1 text-center shadow-sm max-w-[190px] max-h-32 overflow-y-auto"
             style={{ transform: `translate(-50%, -50%) translate(${labelX}px, ${labelY}px)` }}>
             {d.label && <div className="text-[10.5px] font-medium leading-tight text-foreground">{d.label}</div>}
             {d.protocol && <div className="text-[9.5px] text-muted-foreground leading-tight">[{d.protocol}]</div>}
             {d.blocked && <div className="text-[9px] text-amber-600">Route obstructed: use Auto Layout</div>}
-            {d.threats?.map(threat => (
+            {!d.annotation && d.threats?.map(threat => (
               <button type="button" key={threat.id} className="block w-full text-left text-[10px] font-bold rounded px-1 py-1 hover:bg-secondary focus-visible:outline focus-visible:outline-2 focus-visible:outline-primary"
                 style={{ color: THREAT_COLORS[threat.severity] || THREAT_COLORS.Unrated }}
-                aria-label={`Open ${d.annotation ? 'component' : 'flow'} threat ${threat.id}: ${threat.title}`}
+                aria-label={`Open flow threat: ${threat.title}`}
                 title={`${threat.severity}: ${threat.title}`}
                 onClick={event => { event.stopPropagation(); d.onOpen?.(threat.id); }}>
-                <span className="inline-flex items-center gap-1"><ShieldAlert className="h-3 w-3 shrink-0" /> {threat.id} · {threat.severity}</span>
+                <span className="flex items-center gap-1"><ShieldAlert className="h-3 w-3 shrink-0" /> {threat.severity || 'Unrated'}{Number.isFinite(threat.cvssScore) ? ` · ${threat.cvssScore}` : ''}</span>
+                <span className="block font-semibold text-foreground line-clamp-2">{threat.title}</span>
               </button>
             ))}
           </div>
